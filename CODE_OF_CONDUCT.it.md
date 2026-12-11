@@ -46,7 +46,7 @@ progetto in pubblico.
 Se subisci o assisti a un comportamento inaccettabile, segnalalo privatamente ai manutentori:
 
 - su GitHub, scrivendo a **[@hackinglabs-stack](https://github.com/hackinglabs-stack)**, oppure
-- via email a **hackinglabs@pec.it**
+- via email a **info@hackinglabs.it**
 
 Le segnalazioni sono trattate in modo riservato. Indica cosa è successo, dove e, se
 possibile, i link. Non è necessario essere la persona coinvolta per segnalare.

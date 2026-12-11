@@ -9,7 +9,7 @@ description = "Installa un sistema operativo (Windows o Linux) su un disco USB e
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
 requires-python = ">=3.11"
-authors = [{name = "Hacking Labs APS", email = "hackinglabs@pec.it"}]
+authors = [{name = "Hacking Labs APS", email = "info@hackinglabs.it"}]
 keywords = ["usb", "installer", "iso", "windows", "linux", "qemu"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",

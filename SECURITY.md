@@ -22,7 +22,7 @@ Report it privately, in either of these ways:
 1. **GitHub private advisory** — on the
    [Security tab](https://github.com/hackinglabs-stack/install-os-in-usb/security/advisories/new),
    choose "Report a vulnerability". This is the preferred route.
-2. **Email** — write to **hackinglabs@pec.it** with "install-os-in-usb security" in the subject.
+2. **Email** — write to **info@hackinglabs.it** with "install-os-in-usb security" in the subject.
 
 Useful things to include: what the problem is, how to reproduce it, which commit you tested,
 your operating system, and what an attacker (or an unlucky user) could end up losing.

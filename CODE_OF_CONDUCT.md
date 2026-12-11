@@ -43,7 +43,7 @@ the project in public.
 If you experience or witness unacceptable behaviour, report it privately to the maintainers:
 
 - through GitHub, by writing to **[@hackinglabs-stack](https://github.com/hackinglabs-stack)**, or
-- by email to **hackinglabs@pec.it**
+- by email to **info@hackinglabs.it**
 
 Reports are handled confidentially. Tell us what happened, where, and (if you can) include
 links. You do not need to be the person targeted in order to report something.
