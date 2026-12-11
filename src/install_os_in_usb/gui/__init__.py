@@ -1,1 +1,1 @@
-"""Interfaccia grafica (PySide6)."""
+"""Graphical interface (PySide6)."""

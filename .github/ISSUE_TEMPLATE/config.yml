@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📘 Contributing guide
+    url: https://github.com/hackinglabs-stack/install-os-in-usb/blob/main/CONTRIBUTING.md
+    about: How to set up the project, run the tests and send a pull request.
+  - name: 🔒 Security issue
+    url: https://github.com/hackinglabs-stack/install-os-in-usb/blob/main/CODE_OF_CONDUCT.md#reporting
+    about: Please report security problems privately, not as a public issue.

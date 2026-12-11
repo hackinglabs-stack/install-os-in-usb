@@ -1,0 +1,123 @@
+# Contributing to Install OS in USB
+
+🇮🇹 [Versione italiana](CONTRIBUTING.it.md)
+
+Thanks for taking the time to look at this project. It is a small, early-stage
+tool, which means almost everything is still open and your help matters.
+
+By participating you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Where to start
+
+- Issues labelled **[`good first issue`](https://github.com/hackinglabs-stack/install-os-in-usb/labels/good%20first%20issue)**
+  are small, self-contained and described step by step. They are the best entry point.
+- Issues labelled **[`help wanted`](https://github.com/hackinglabs-stack/install-os-in-usb/labels/help%20wanted)**
+  are things we would genuinely like someone to take over.
+- **Testing on real hardware is the single most useful contribution.** This tool writes
+  bootable systems to USB drives; we cannot test every laptop, firmware and drive.
+  Reports of what worked and what did not — with model names and firmware mode — are
+  as valuable as code.
+
+You do not need permission to work on an open issue: leave a comment saying you are
+on it, so two people don't do the same work.
+
+## Development setup
+
+Requires Python 3.11 or newer.
+
+```bash
+git clone https://github.com/YOUR-USERNAME/install-os-in-usb.git
+cd install-os-in-usb
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+```
+
+Run the application:
+
+```bash
+install-os-in-usb                # or: python -m install_os_in_usb
+```
+
+Run the checks that CI will run:
+
+```bash
+ruff check src tests
+pytest -q
+```
+
+Both must pass before a pull request can be merged. CI runs them on Ubuntu and
+Windows, with Python 3.11 and 3.12.
+
+### Platform-specific tools
+
+- **Linux**: `qemu-system-x86`, `ovmf`, `wimtools`, `squashfs-tools`, `parted`, `polkit`
+- **Windows**: QEMU for Windows, wimlib binaries; an administrator shell for disk access
+
+## ⚠ Testing safely
+
+This project partitions and erases block devices. While developing:
+
+- **Never point it at a drive holding data you care about.** Mistakes here are not recoverable.
+- Prefer a **loopback file** instead of a real disk for most work:
+  ```bash
+  truncate -s 32G /tmp/fake-usb.img
+  sudo losetup --find --show /tmp/fake-usb.img     # e.g. /dev/loop0
+  ```
+- Or test inside a virtual machine with a virtual USB disk attached.
+- Only use a real USB drive for the final verification, and use a drive you are happy to wipe.
+
+Code that touches disks should be reviewable on its own: keep destructive operations in
+small functions, behind explicit confirmation, and log what is about to happen before doing it.
+
+## Making a change
+
+1. **Fork** the repository and create a branch from `main`:
+   `git checkout -b fix/disk-detection-windows`
+   Prefixes: `feat/`, `fix/`, `docs/`, `refactor/`, `test/`.
+2. Keep each pull request focused on one thing. Several small PRs are reviewed far faster
+   than one large one. If a change is big or architectural, open an issue first so we can
+   agree on the approach before you spend time on it.
+3. Write or update tests for what you change. Tests must not require a real disk,
+   root privileges or network access.
+4. Run `ruff check src tests` and `pytest -q`.
+5. Open the pull request and fill in the template. Describe what you changed, why, and
+   how you tested it (including hardware, if relevant).
+
+### Commit messages
+
+One line, imperative, explaining what the commit does:
+
+```
+Fix USB drive detection on Windows when the bus type is unknown
+```
+
+A longer body after a blank line is welcome when the reasoning is not obvious.
+
+### Code style
+
+- `ruff` enforces formatting and linting; line length is 100 characters.
+- Type hints on function signatures.
+- **Comments, docstrings, identifiers and commit messages are in English**, so that
+  contributors anywhere can read the code.
+- The user interface is currently in Italian; proper internationalisation is planned
+  (see the roadmap). Do not hardcode new user-facing strings in English until that lands —
+  follow the existing pattern and we will translate everything together.
+
+## Reporting bugs and asking for features
+
+Use the issue templates — they ask for the information we always end up needing
+(operating system, ISO, drive, firmware mode, what the log window showed). An issue
+without those takes several rounds of questions before anyone can help.
+
+For anything security-sensitive, please do not open a public issue: contact the
+maintainers privately (see the Code of Conduct for how to reach us).
+
+## Licence of contributions
+
+This project is released under the **GNU General Public License v3.0**. By submitting a
+pull request you agree that your contribution is licensed under the same terms, and that
+you have the right to submit it.
+
+Do not add dependencies whose licences are incompatible with GPLv3, and do not include
+code copied from projects under incompatible licences.

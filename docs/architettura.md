@@ -1,5 +1,7 @@
 # Architettura
 
+🇬🇧 [English version](architecture.md)
+
 ## Flusso principale (modalità VM)
 
 1. L'utente sceglie ISO e disco USB nella GUI.

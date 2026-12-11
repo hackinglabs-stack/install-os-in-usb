@@ -1,0 +1,88 @@
+name: "🐞 Bug report"
+description: "Something does not work as expected"
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please fill in as much as you can — it saves several rounds of questions.
+        You can write in English or Italian / Puoi scrivere in inglese o in italiano.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, what happened instead?
+      placeholder: "I selected a Windows 11 ISO and my USB drive, pressed Start, and..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: dropdown
+    id: host-os
+    attributes:
+      label: Operating system you are running the program on
+      options:
+        - Ubuntu
+        - Debian
+        - Another Linux distribution
+        - Windows 11
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: host-version
+    attributes:
+      label: Version of that operating system
+      placeholder: "Ubuntu 24.04.3, Windows 11 25H2, ..."
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Version of Install OS in USB
+      description: "Shown in the window title, or the commit you are running."
+      placeholder: "0.1.0.dev0 / commit aa451d5"
+    validations:
+      required: true
+  - type: input
+    id: iso
+    attributes:
+      label: ISO used
+      placeholder: "ubuntu-24.04.3-desktop-amd64.iso, Win11_25H2_Italian_x64.iso, ..."
+  - type: input
+    id: drive
+    attributes:
+      label: USB drive
+      description: "Model and size, and how it is connected."
+      placeholder: "SanDisk Extreme Pro 256 GB, USB 3.2 port directly on the laptop"
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - "VM (QEMU)"
+        - "Offline Debian/Ubuntu"
+        - "Offline Windows"
+        - "Not sure"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log window contents
+      description: "Copy everything from the log area of the program. It is pasted as code automatically."
+      render: text
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before submitting
+      options:
+        - label: "I searched the existing issues and did not find this one"
+          required: true
+        - label: "I removed anything private from the logs (paths, user names) if needed"

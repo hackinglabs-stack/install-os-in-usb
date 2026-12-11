@@ -1,4 +1,4 @@
-"""Backend VM: installazione tramite QEMU con disco USB fisico."""
+"""VM backend: installation through QEMU with the USB drive as a physical disk."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import shutil
 
 
 def qemu_binary() -> str | None:
-    """Restituisce il percorso di qemu-system-x86_64, se installato."""
+    """Return the path to qemu-system-x86_64, if it is installed."""
     return shutil.which("qemu-system-x86_64")
 
 
 def build_command(iso: str, disk_device: str, memory_mb: int = 4096, cpus: int = 2) -> list[str]:
-    """Costruisce la riga di comando QEMU (UEFI, disco fisico raw, ISO come CD)."""
+    """Build the QEMU command line (UEFI, raw physical disk, ISO as CD-ROM)."""
     qemu = qemu_binary() or "qemu-system-x86_64"
     return [
         qemu,

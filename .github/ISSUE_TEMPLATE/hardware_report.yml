@@ -1,0 +1,58 @@
+name: "💽 Hardware report (it worked / it did not boot)"
+description: "Tell us whether a drive produced by the program booted on your machine"
+labels: ["hardware report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These reports are extremely useful: we cannot test every machine, firmware and drive.
+        Positive reports are just as welcome as failures.
+        You can write in English or Italian / Puoi scrivere in inglese o in italiano.
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Outcome
+      options:
+        - "✅ Installed and booted correctly"
+        - "⚠ Installed, but with problems"
+        - "❌ Did not boot"
+        - "❌ Installation itself failed"
+    validations:
+      required: true
+  - type: input
+    id: installed-os
+    attributes:
+      label: System installed
+      placeholder: "Windows 11 25H2, Ubuntu 24.04.3, Debian 13.2, ..."
+    validations:
+      required: true
+  - type: input
+    id: target-machine
+    attributes:
+      label: Machine you booted the drive on
+      placeholder: "Dell XPS 13 9310, Lenovo ThinkPad T14 Gen 3, self-built PC with B550 board"
+    validations:
+      required: true
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware mode
+      options:
+        - "UEFI, Secure Boot on"
+        - "UEFI, Secure Boot off"
+        - "Legacy / CSM"
+        - "Not sure"
+    validations:
+      required: true
+  - type: input
+    id: drive
+    attributes:
+      label: USB drive and connection
+      placeholder: "Samsung T7 1 TB, USB-C 3.2 port"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: "Anything you had to change in the firmware, errors on screen, how fast or slow it was."

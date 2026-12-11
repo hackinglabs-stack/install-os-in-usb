@@ -1,4 +1,4 @@
-"""Punto di ingresso dell'applicazione."""
+"""Application entry point."""
 
 import sys
 

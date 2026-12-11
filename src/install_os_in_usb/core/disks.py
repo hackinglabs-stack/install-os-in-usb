@@ -1,4 +1,4 @@
-"""Rilevazione dei dischi USB/rimovibili, su Linux e Windows."""
+"""Detection of removable/USB drives on Linux and Windows."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Disk:
-    device: str  # es. /dev/sdb oppure \\.\PhysicalDrive2
+    device: str  # e.g. /dev/sdb or \\.\PhysicalDrive2
     model: str
     size_gb: float
     removable: bool

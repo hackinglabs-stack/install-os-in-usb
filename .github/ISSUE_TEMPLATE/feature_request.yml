@@ -1,0 +1,32 @@
+name: "💡 Feature request"
+description: "Suggest something the program should be able to do"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Italian / Puoi scrivere in inglese o in italiano.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: "Describe the situation you are in, not only the solution you have in mind."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like it to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: "Other tools or ways of doing it, and why they are not enough."
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to work on it?
+      options:
+        - label: "I would be willing to open a pull request for this"

@@ -1,7 +1,7 @@
-"""Motori di installazione.
+"""Installation engines.
 
-Ogni backend espone una classe con metodo ``run(iso, disk, options, progress)``.
-- vm: avvia l'installer nativo in QEMU con il disco USB passato come disco fisico.
-- linux_offline: estrazione diretta di distribuzioni Debian/Ubuntu (in sviluppo).
-- windows_offline: applicazione install.wim con wimlib + file di avvio (in sviluppo).
+Each backend exposes a class with a ``run(iso, disk, options, progress)`` method.
+- vm: runs the native installer inside QEMU with the USB drive attached as a physical disk.
+- linux_offline: direct extraction of Debian/Ubuntu distributions (work in progress).
+- windows_offline: applies install.wim with wimlib and writes the boot files (work in progress).
 """

@@ -1,4 +1,4 @@
-"""Finestra principale (PySide6)."""
+"""Main window (PySide6)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(root)
         self.setCentralWidget(root)
 
-        # --- ISO ---
+        # --- ISO file ---
         iso_row = QHBoxLayout()
         iso_row.addWidget(QLabel("File ISO:"))
         self.iso_edit = QLineEdit()
@@ -43,7 +43,7 @@ class MainWindow(QMainWindow):
         iso_row.addWidget(iso_btn)
         layout.addLayout(iso_row)
 
-        # --- Disco USB ---
+        # --- Target USB drive ---
         disk_row = QHBoxLayout()
         disk_row.addWidget(QLabel("Disco USB:"))
         self.disk_combo = QComboBox()
@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         disk_row.addWidget(refresh_btn)
         layout.addLayout(disk_row)
 
-        # --- Modalità ---
+        # --- Installation mode ---
         mode_row = QHBoxLayout()
         mode_row.addWidget(QLabel("Modalità:"))
         self.mode_combo = QComboBox()
@@ -63,7 +63,7 @@ class MainWindow(QMainWindow):
         mode_row.addWidget(self.mode_combo, 1)
         layout.addLayout(mode_row)
 
-        # --- Avanzamento ---
+        # --- Progress and log ---
         self.progress = QProgressBar()
         self.progress.setValue(0)
         layout.addWidget(self.progress)
@@ -72,7 +72,7 @@ class MainWindow(QMainWindow):
         self.log.setReadOnly(True)
         layout.addWidget(self.log, 1)
 
-        # --- Azioni ---
+        # --- Actions ---
         action_row = QHBoxLayout()
         action_row.addStretch(1)
         self.start_btn = QPushButton("Avvia installazione")

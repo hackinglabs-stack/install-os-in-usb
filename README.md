@@ -1,43 +1,43 @@
 # Install OS in USB
 
-🇬🇧 [English version](README.en.md)
+🇮🇹 [Versione italiana](README.it.md)
 
-Installa un sistema operativo completo (Windows o Linux) su un disco esterno USB
-partendo da un file ISO, da Windows 11 o da Ubuntu/Debian, con interfaccia grafica.
+Install a complete operating system (Windows or Linux) on an external USB drive
+starting from an ISO file, from Windows 11 or Ubuntu/Debian, with a graphical interface.
 
-> **Stato:** progetto in fase iniziale (pre-alpha). Non ancora utilizzabile.
+> **Status:** early stage (pre-alpha). Not usable yet.
 
-## Obiettivo
+## Goal
 
-1. Apri il programma.
-2. Scegli il file ISO (Windows 10/11, Ubuntu, Debian, altre distribuzioni).
-3. Scegli il disco USB di destinazione.
-4. Segui l'installazione in una finestra: scelta lingua, utente, password, ecc.
-5. Al termine, il disco USB è avviabile su qualsiasi PC (UEFI).
+1. Open the program.
+2. Pick the ISO file (Windows 10/11, Ubuntu, Debian, other distributions).
+3. Pick the target USB drive.
+4. Follow the installation in a window: language, user, password, and so on.
+5. When it finishes, the USB drive boots on any (UEFI) PC.
 
-## Anteprima
+## Preview
 
-> Immagini dimostrative generate dall'interfaccia attuale con dati simulati: il flusso di installazione non è ancora implementato.
+> Demo images rendered from the current interface with simulated data: the installation flow is not implemented yet.
 
-| Avvio: scelta ISO e disco | Installazione in corso (modalità VM) | Installazione completata (modalità offline) |
+| Start: pick ISO and drive | Installation in progress (VM mode) | Installation finished (offline mode) |
 |---|---|---|
-| ![Avvio](docs/img/anteprima-1-avvio.png) | ![Installazione](docs/img/anteprima-2-installazione.png) | ![Completata](docs/img/anteprima-3-completata.png) |
+| ![Start](docs/img/anteprima-1-avvio.png) | ![Installing](docs/img/anteprima-2-installazione.png) | ![Finished](docs/img/anteprima-3-completata.png) |
 
-## Come funziona
+## How it works
 
-Due modalità, una comune a tutti i sistemi e una ottimizzata per distribuzione:
+Two modes, one that works for every system and one optimised per distribution:
 
-| Modalità | Sistemi supportati | Come |
+| Mode | Supported systems | How |
 |---|---|---|
-| **VM** (motore generico) | Qualsiasi ISO | Avvia l'installer nativo dentro QEMU, con il disco USB passato come disco fisico. L'installazione avviene nella finestra del programma. |
-| **Offline** (veloce) | Debian/Ubuntu, poi Windows | Estrae il sistema dalla ISO direttamente sul disco, configura utente, lingua e bootloader senza macchina virtuale. |
+| **VM** (generic engine) | Any ISO | Runs the native installer inside QEMU, with the USB drive passed through as a raw physical disk. The installation happens inside the program's window. |
+| **Offline** (fast) | Debian/Ubuntu, then Windows | Extracts the system from the ISO straight onto the drive and configures user, language and bootloader without a virtual machine. |
 
-## Requisiti
+## Requirements
 
-- **Host Linux** (Ubuntu 22.04+/Debian 12+): Python 3.11+, `qemu-system-x86`, `ovmf`, `wimtools`, `squashfs-tools`, `parted`, `polkit`.
-- **Host Windows 11**: Python 3.11+, QEMU per Windows, wimlib (binari). Richiede privilegi di amministratore.
+- **Linux host** (Ubuntu 22.04+ / Debian 12+): Python 3.11+, `qemu-system-x86`, `ovmf`, `wimtools`, `squashfs-tools`, `parted`, `polkit`.
+- **Windows 11 host**: Python 3.11+, QEMU for Windows, wimlib (binaries). Requires administrator privileges.
 
-## Installazione (sviluppo)
+## Installation (development)
 
 ```bash
 git clone https://github.com/hackinglabs-stack/install-os-in-usb.git
@@ -45,43 +45,54 @@ cd install-os-in-usb
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-install-os-in-usb                # oppure: python -m install_os_in_usb
+install-os-in-usb                # or: python -m install_os_in_usb
 ```
 
-## Struttura del progetto
+## Project layout
 
 ```
 src/install_os_in_usb/
-├── __main__.py        # punto di ingresso
-├── gui/               # interfaccia PySide6 (Qt)
-├── core/              # rilevazione dischi, gestione ISO, privilegi, log
-└── backends/          # motori di installazione: vm (QEMU), linux_offline, windows_offline
-docs/                  # documentazione tecnica e roadmap
-tests/                 # test automatici
+├── __main__.py        # entry point
+├── gui/               # PySide6 (Qt) interface
+├── core/              # disk detection, ISO handling, privileges, logging
+└── backends/          # installation engines: vm (QEMU), linux_offline, windows_offline
+docs/                  # technical documentation and roadmap
+tests/                 # automated tests
 ```
 
 ## Roadmap
 
-- [ ] **v0.1** – GUI, rilevazione dischi USB, scelta ISO, installazione via QEMU (qualsiasi SO)
-- [ ] **v0.2** – Modalità offline Debian/Ubuntu con creazione utente
-- [ ] **v0.3** – Modalità offline Windows 11 (wimlib + file di avvio + unattend.xml)
-- [ ] **v0.4** – Pacchetti: AppImage/.deb per Linux, installer per Windows
-- [ ] **v1.0** – Prima versione stabile
+- [ ] **v0.1** – GUI, USB drive detection, ISO selection, installation via QEMU (any OS)
+- [ ] **v0.2** – Offline mode for Debian/Ubuntu with user creation
+- [ ] **v0.3** – Offline mode for Windows 11 (wimlib + boot files + unattend.xml)
+- [ ] **v0.4** – Packages: AppImage/.deb for Linux, installer for Windows
+- [ ] **v0.5** – Interface internationalisation (Italian and English) and visual redesign
+- [ ] **v1.0** – First stable release
 
-## Avvertenze
+## Warnings
 
-- **Il programma cancella completamente il disco USB di destinazione.** Controlla sempre di aver selezionato il disco giusto.
-- Il file ISO di Windows deve essere ottenuto legalmente dal sito Microsoft; questo progetto non distribuisce alcun sistema operativo.
-- L'esecuzione di Windows da disco USB (ex "Windows To Go") non è più supportata ufficialmente da Microsoft: può funzionare, ma senza garanzie.
+- **The program completely erases the target USB drive.** Always double-check which drive you selected.
+- The Windows ISO must be obtained legally from Microsoft; this project does not distribute any operating system.
+- Running Windows from a USB drive (formerly "Windows To Go") is no longer officially supported by Microsoft: it can work, but without guarantees.
 
-## Contribuire
+## Contributing
 
-Le segnalazioni e le pull request sono benvenute. Apri una issue prima di
-iniziare modifiche importanti, così possiamo coordinarci.
+Contributions are welcome, from a one-line fix to a whole backend.
 
-## Licenza
+- Read the **[contributing guide](CONTRIBUTING.md)** for the development setup, how to test
+  safely against a loopback file instead of a real disk, and how to open a pull request.
+- Good entry points are issues labelled
+  [`good first issue`](https://github.com/hackinglabs-stack/install-os-in-usb/labels/good%20first%20issue)
+  and [`help wanted`](https://github.com/hackinglabs-stack/install-os-in-usb/labels/help%20wanted).
+- **Reports from real hardware are just as valuable as code**: use the
+  [hardware report template](https://github.com/hackinglabs-stack/install-os-in-usb/issues/new?template=hardware_report.yml)
+  to tell us whether a drive booted on your machine.
 
-Questo progetto è distribuito con licenza **GNU General Public License v3.0**.
-Vedi il file [LICENSE](LICENSE).
+Everyone taking part is expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+This project is released under the **GNU General Public License v3.0**.
+See the [LICENSE](LICENSE) file.
 
 Copyright © 2026 Hacking Labs APS
