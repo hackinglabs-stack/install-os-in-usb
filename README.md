@@ -1,5 +1,7 @@
 # Install OS in USB
 
+🇬🇧 [English version](README.en.md)
+
 Installa un sistema operativo completo (Windows o Linux) su un disco esterno USB
 partendo da un file ISO, da Windows 11 o da Ubuntu/Debian, con interfaccia grafica.
 
