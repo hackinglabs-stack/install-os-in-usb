@@ -15,6 +15,14 @@ starting from an ISO file, from Windows 11 or Ubuntu/Debian, with a graphical in
 4. Follow the installation in a window: language, user, password, and so on.
 5. When it finishes, the USB drive boots on any (UEFI) PC.
 
+## Preview
+
+> Demo images rendered from the current interface with simulated data: the installation flow is not implemented yet.
+
+| Start: pick ISO and drive | Installation in progress (VM mode) | Installation finished (offline mode) |
+|---|---|---|
+| ![Start](docs/img/anteprima-1-avvio.png) | ![Installing](docs/img/anteprima-2-installazione.png) | ![Finished](docs/img/anteprima-3-completata.png) |
+
 ## How it works
 
 Two modes, one that works for every system and one optimised per distribution:

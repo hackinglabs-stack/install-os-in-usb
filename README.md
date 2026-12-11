@@ -15,6 +15,14 @@ partendo da un file ISO, da Windows 11 o da Ubuntu/Debian, con interfaccia grafi
 4. Segui l'installazione in una finestra: scelta lingua, utente, password, ecc.
 5. Al termine, il disco USB è avviabile su qualsiasi PC (UEFI).
 
+## Anteprima
+
+> Immagini dimostrative generate dall'interfaccia attuale con dati simulati: il flusso di installazione non è ancora implementato.
+
+| Avvio: scelta ISO e disco | Installazione in corso (modalità VM) | Installazione completata (modalità offline) |
+|---|---|---|
+| ![Avvio](docs/img/anteprima-1-avvio.png) | ![Installazione](docs/img/anteprima-2-installazione.png) | ![Completata](docs/img/anteprima-3-completata.png) |
+
 ## Come funziona
 
 Due modalità, una comune a tutti i sistemi e una ottimizzata per distribuzione:
