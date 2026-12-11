@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Progetto: immagini e file di lavoro
+*.iso
+*.wim
+*.img
+*.log
