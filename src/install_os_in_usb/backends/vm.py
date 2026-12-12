@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from install_os_in_usb.backends.base import (
@@ -38,23 +39,21 @@ from install_os_in_usb.backends.base import (
 )
 from install_os_in_usb.core import privileges, unmount
 
-# Firmware images, in the order they should be tried.
-# Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, QEMU's own installation.
-OVMF_CODE_CANDIDATES: tuple[str, ...] = (
-    "/usr/share/OVMF/OVMF_CODE_4M.fd",
-    "/usr/share/OVMF/OVMF_CODE.fd",
-    "/usr/share/edk2/ovmf/OVMF_CODE.fd",
-    "/usr/share/edk2-ovmf/x64/OVMF_CODE.fd",
-    "/usr/share/qemu/ovmf-x86_64-code.bin",
-    "/usr/share/qemu/OVMF.fd",
-)
-
-OVMF_VARS_CANDIDATES: tuple[str, ...] = (
-    "/usr/share/OVMF/OVMF_VARS_4M.fd",
-    "/usr/share/OVMF/OVMF_VARS.fd",
-    "/usr/share/edk2/ovmf/OVMF_VARS.fd",
-    "/usr/share/edk2-ovmf/x64/OVMF_VARS.fd",
-    "/usr/share/qemu/ovmf-x86_64-vars.bin",
+# Firmware images, in the order they should be tried, as (code, vars) PAIRS.
+# The two files must come from the same set: a 4 MiB code image needs a 4 MiB
+# variable store, and pairing images from different packages gives a virtual
+# machine that either refuses to start or loses its boot entries.
+# Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, then the images QEMU ships itself
+# (relative paths are resolved next to the QEMU binary, which is how the
+# Windows build is laid out).
+FIRMWARE_PAIRS: tuple[tuple[str, str], ...] = (
+    ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
+    ("/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
+    ("/usr/share/edk2/ovmf/OVMF_CODE.fd", "/usr/share/edk2/ovmf/OVMF_VARS.fd"),
+    ("/usr/share/edk2/x64/OVMF_CODE.4m.fd", "/usr/share/edk2/x64/OVMF_VARS.4m.fd"),
+    ("/usr/share/edk2-ovmf/x64/OVMF_CODE.fd", "/usr/share/edk2-ovmf/x64/OVMF_VARS.fd"),
+    ("/usr/share/qemu/ovmf-x86_64-code.bin", "/usr/share/qemu/ovmf-x86_64-vars.bin"),
+    ("share/edk2-x86_64-code.fd", "share/edk2-i386-vars.fd"),
 )
 
 # Software TPM emulator, in the order it should be tried.  ``shutil.which``
@@ -81,8 +80,22 @@ MAX_CPUS = 64
 
 
 def qemu_binary() -> str | None:
-    """Return the path to ``qemu-system-x86_64``, if it is installed."""
-    return shutil.which("qemu-system-x86_64") or shutil.which("qemu-system-x86_64.exe")
+    """Return the path to ``qemu-system-x86_64``, if it is installed.
+
+    The Windows installer of QEMU does not add itself to ``PATH``, so the usual
+    installation directory is searched as well.
+    """
+    found = shutil.which("qemu-system-x86_64") or shutil.which("qemu-system-x86_64.exe")
+    if found:
+        return found
+    if platform.system() == "Windows":
+        # Windows upper-cases environment variable names in os.environ.
+        bases = {os.environ.get("PROGRAMFILES", r"C:\Program Files"), r"C:\Program Files"}
+        for base in bases:
+            candidate = Path(base) / "qemu" / "qemu-system-x86_64.exe"
+            if candidate.is_file():
+                return str(candidate)
+    return None
 
 
 def _first_existing(candidates: tuple[str, ...]) -> str | None:
@@ -93,11 +106,31 @@ def _first_existing(candidates: tuple[str, ...]) -> str | None:
 
 
 def find_ovmf(
-    code_candidates: tuple[str, ...] = OVMF_CODE_CANDIDATES,
-    vars_candidates: tuple[str, ...] = OVMF_VARS_CANDIDATES,
+    pairs: tuple[tuple[str, str], ...] = FIRMWARE_PAIRS,
+    qemu: str | None = None,
+    exists: Callable[[str], bool] = os.path.isfile,
 ) -> tuple[str | None, str | None]:
-    """Return the ``(code, vars)`` OVMF images found on this system."""
-    return _first_existing(code_candidates), _first_existing(vars_candidates)
+    """Return the first ``(code, vars)`` firmware pair whose files both exist.
+
+    A pair is accepted only when **both** files are present: half a pair is
+    worse than none, because the mismatch only shows up as a machine that will
+    not boot.  Relative candidates are resolved against the QEMU installation.
+    """
+    qemu_dir = Path(qemu).resolve().parent if qemu else None
+    for code, variables in pairs:
+        if os.path.isabs(code):
+            if exists(code) and exists(variables):
+                return code, variables
+            continue
+        if qemu_dir is None:
+            continue
+        # QEMU keeps share/ either next to the binary (Windows) or one level
+        # up (Linux: bin/ and share/ side by side).
+        for root in (qemu_dir, qemu_dir.parent):
+            resolved_code, resolved_vars = str(root / code), str(root / variables)
+            if exists(resolved_code) and exists(resolved_vars):
+                return resolved_code, resolved_vars
+    return None, None
 
 
 def swtpm_binary() -> str | None:
@@ -135,7 +168,7 @@ def prepare_vars_copy(vars_path: str, directory: str | None = None) -> str:
 def check_requirements() -> list[Requirement]:
     """Report which external dependencies of this backend are available."""
     qemu = qemu_binary()
-    code, vars_file = find_ovmf()
+    code, vars_file = find_ovmf(qemu=qemu)
     accel = accelerator()
     swtpm = find_swtpm()
     return [
@@ -147,12 +180,12 @@ def check_requirements() -> list[Requirement]:
         Requirement(
             name="Firmware UEFI (OVMF)",
             found=code is not None,
-            detail=code or "nessuna immagine OVMF_CODE trovata",
+            detail=code or "nessuna coppia di immagini OVMF (codice + variabili) trovata",
         ),
         Requirement(
             name="Variabili UEFI (OVMF VARS)",
             found=vars_file is not None,
-            detail=vars_file or "nessuna immagine OVMF_VARS trovata",
+            detail=vars_file or "nessuna immagine OVMF_VARS abbinata al codice",
         ),
         Requirement(
             name="TPM 2.0 (swtpm)",
@@ -311,7 +344,7 @@ class VmBackend:
                 "sudo apt install qemu-system-x86 ovmf"
             )
 
-        ovmf_code, ovmf_vars_template = find_ovmf()
+        ovmf_code, ovmf_vars_template = find_ovmf(qemu=qemu_binary())
         if ovmf_code is None:
             raise BackendError(
                 "Firmware UEFI (OVMF) non trovato. Su Debian/Ubuntu: "
@@ -365,12 +398,18 @@ class VmBackend:
             raise BackendError(f"Impossibile avviare QEMU: {exc}") from exc
 
         progress(30, "Installazione in corso nella macchina virtuale…")
-        assert self._process.stdout is not None
-        for raw_line in self._process.stdout:
-            line = raw_line.rstrip()
-            if line:
-                progress(None, f"QEMU: {line}")
-        code = self._process.wait()
+        try:
+            assert self._process.stdout is not None
+            for raw_line in self._process.stdout:
+                line = raw_line.rstrip()
+                if line:
+                    progress(None, f"QEMU: {line}")
+            code = self._process.wait()
+        finally:
+            # A Windows disk was taken offline to hand it to QEMU; leaving it
+            # that way would make the drive invisible in Explorer afterwards.
+            for line in unmount.restore_disk(request.disk_device):
+                progress(None, line)
 
         if self._cancelled:
             progress(100, "Installazione annullata.")

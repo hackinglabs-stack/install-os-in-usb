@@ -36,7 +36,7 @@ These are deliberate; please do not "optimise" them away without a hardware test
 
 | Choice | Why |
 |---|---|
-| UEFI (OVMF) firmware | The drive has to boot on modern machines. A per-run writable copy of `OVMF_VARS` keeps the boot entries the installer creates without touching the shared system file. |
+| UEFI (OVMF) firmware | The drive has to boot on modern machines. A per-run writable copy of `OVMF_VARS` keeps the boot entries the installer creates without touching the shared system file. The code image and the variable store are always taken as a **matched pair** from `FIRMWARE_PAIRS`: mixing a 4 MiB code image with a 2 MiB variable store produces a machine that will not boot, and the symptom looks nothing like the cause. |
 | AHCI/SATA (`ide-hd`), not virtio | The Windows installer ships no virtio drivers, so a virtio drive is simply invisible to it. SATA is slower but works with every ISO. |
 | `-boot once=d` | Windows setup reboots halfway through. Booting the ISO only the first time lets the second boot continue from the drive instead of restarting the installer. |
 | `cache=none` | Nothing stays in a host cache that a sudden shutdown could lose. |
@@ -50,8 +50,22 @@ Only the command that touches the disk is elevated, not the whole application.
 `pkexec` is preferred on Linux because it prompts graphically, but it clears the
 environment — which would leave QEMU without a display — so `DISPLAY`,
 `XAUTHORITY`, `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` are re-injected through
-`env` on the far side. `sudo -E` is the fallback. On Windows the process as a
-whole is elevated by UAC.
+`env` on the far side. `sudo -E` is the fallback.
+
+On Windows the command is wrapped in a PowerShell `Start-Process -Verb RunAs
+-Wait`, which raises the UAC prompt. `-Wait` is not optional: the caller treats
+the returned command as the installation itself, so it has to block until the
+real process exits.
+
+## Giving the drive back
+
+Releasing the drive is undone where the platform needs it. On Windows the disk
+was taken offline, and a disk left offline stays invisible in Explorer — which
+looks exactly like a drive the program destroyed, so `restore_disk()` brings it
+back online in a `finally` block, whether the installation succeeded, failed or
+was cancelled. On Linux there is nothing to undo: unmounted partitions are the
+expected end state. `restore_disk()` reports problems rather than raising them,
+because a failure to tidy up must never mask the result of the installation.
 
 ## Offline modes (later stages)
 

@@ -58,9 +58,28 @@ def test_sudo_keeps_the_environment(unprivileged, monkeypatch):
     assert privileges.elevate_command(["qemu"]) == ["sudo", "-E", "qemu"]
 
 
-def test_windows_runs_the_command_unchanged(unprivileged, monkeypatch):
+def test_windows_asks_for_elevation_through_uac(unprivileged, monkeypatch):
     monkeypatch.setattr(privileges, "elevation_tool", lambda: "uac")
-    assert privileges.elevate_command(["qemu.exe"]) == ["qemu.exe"]
+    result = privileges.elevate_command([r"C:\qemu\qemu-system-x86_64.exe", "-m", "4096"])
+    assert result[:3] == ["powershell", "-NoProfile", "-Command"]
+    script = result[3]
+    assert r"Start-Process -FilePath 'C:\qemu\qemu-system-x86_64.exe'" in script
+    assert "-Verb RunAs" in script
+    # Without -Wait the caller would think the installation finished instantly.
+    assert "-Wait" in script
+    assert "-ArgumentList @('-m','4096')" in script
+
+
+def test_windows_elevation_without_arguments_omits_the_argument_list(unprivileged, monkeypatch):
+    monkeypatch.setattr(privileges, "elevation_tool", lambda: "uac")
+    assert "-ArgumentList" not in privileges.elevate_command(["qemu.exe"])[3]
+
+
+def test_windows_elevation_escapes_quotes_in_paths(unprivileged, monkeypatch):
+    # A path such as D:\Franco's ISOs\win.iso must not break out of the literal.
+    monkeypatch.setattr(privileges, "elevation_tool", lambda: "uac")
+    script = privileges.elevate_command(["qemu.exe", "-cdrom", "D:\\Franco's\\win.iso"])[3]
+    assert "'D:\\Franco''s\\win.iso'" in script
 
 
 def test_no_helper_runs_the_command_unchanged(unprivileged, monkeypatch):
