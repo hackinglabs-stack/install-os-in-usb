@@ -2,18 +2,67 @@
 
 🇬🇧 [English version](architecture.md)
 
-## Flusso principale (modalità VM)
+## Flusso principale (modalità macchina virtuale)
 
-1. L'utente sceglie ISO e disco USB nella GUI.
-2. L'app chiede i privilegi (polkit su Linux, UAC su Windows).
+1. L'utente sceglie una ISO e un disco USB nell'interfaccia.
+2. Il programma chiede i privilegi (polkit su Linux, UAC su Windows).
 3. Il disco viene smontato / messo offline.
-4. Viene avviato QEMU con il disco come `format=raw` e la ISO come CD-ROM, firmware UEFI (OVMF).
-5. L'utente completa l'installer nativo nella finestra QEMU.
-6. Alla chiusura della VM il disco è avviabile su hardware reale.
+4. QEMU viene avviato con il disco come `format=raw` e la ISO come CD-ROM, con firmware UEFI (OVMF).
+5. L'utente completa l'installazione nativa dentro la finestra di QEMU.
+6. Alla chiusura della macchina virtuale il disco è avviabile su hardware reale.
 
-## Modalità offline (fasi successive)
+## Moduli
+
+| Modulo | Responsabilità |
+|---|---|
+| `__main__.py` | Punto di ingresso. Importa Qt in ritardo, così l'avvio resta rapido. |
+| `gui/app.py` | L'unica finestra: modulo, registro, barra di avanzamento, conferme. |
+| `gui/worker.py` | `QThread` che esegue un backend e riporta i risultati con i segnali. |
+| `core/disks.py` | Rilevazione dei dischi rimovibili (`lsblk` su Linux, `Get-Disk` su Windows). |
+| `core/privileges.py` | Elevazione dei privilegi: `pkexec`/`sudo` su Linux, UAC su Windows. |
+| `core/unmount.py` | Libera il disco di destinazione prima della scrittura. |
+| `backends/base.py` | Tipi comuni a tutti i backend: richiesta, impostazioni, errori. |
+| `backends/vm.py` | Il motore QEMU (v0.1). |
+| `backends/linux_offline.py` | Previsto per la v0.2. |
+| `backends/windows_offline.py` | Previsto per la v0.3. |
+
+I backend non toccano mai Qt e l'interfaccia non lancia mai un sottoprocesso:
+tutto passa attraverso `InstallRequest` e la funzione di avanzamento, così in
+futuro anche un'interfaccia a riga di comando potrà riusare gli stessi motori.
+
+## Scelte su QEMU
+
+Sono scelte deliberate: non vanno «ottimizzate» senza una prova su hardware reale.
+
+| Scelta | Motivo |
+|---|---|
+| Firmware UEFI (OVMF) | Il disco deve avviarsi sui computer moderni. Una copia scrivibile di `OVMF_VARS` per ogni esecuzione conserva le voci di avvio create dall'installatore senza toccare il file di sistema condiviso. |
+| AHCI/SATA (`ide-hd`), non virtio | L'installatore di Windows non contiene i driver virtio, quindi un disco virtio per lui semplicemente non esiste. SATA è più lento ma funziona con qualsiasi ISO. |
+| `-boot once=d` | L'installazione di Windows si riavvia a metà. Avviare la ISO solo la prima volta permette al secondo avvio di proseguire dal disco invece di ricominciare da capo. |
+| `cache=none` | Nulla resta nella cache del sistema ospite, dove uno spegnimento improvviso lo perderebbe. |
+| `-cpu max` | Espone il modello di CPU più ricco che l'acceleratore può offrire, comprese le istruzioni richieste da Windows 11. |
+| Rete in modalità utente | Permette all'installatore di scaricare aggiornamenti e pacchetti lingua senza privilegi aggiuntivi per un bridge. |
+| Niente TPM per ora | Windows 11 richiede TPM 2.0 e Secure Boot. Aggiungere `swtpm` significa un'altra dipendenza esterna, quindi è rimandato; la soluzione documentata resta la consueta modifica al registro durante l'installazione. Vedi le issue aperte. |
+
+## Gestione dei privilegi
+
+Viene elevato solo il comando che tocca il disco, non tutto il programma.
+Su Linux si preferisce `pkexec` perché mostra una richiesta grafica, ma azzera
+l'ambiente — lasciando QEMU senza schermo — quindi `DISPLAY`, `XAUTHORITY`,
+`WAYLAND_DISPLAY` e `XDG_RUNTIME_DIR` vengono reinseriti tramite `env` dall'altra
+parte. L'alternativa è `sudo -E`. Su Windows è UAC a elevare l'intero processo.
+
+## Modalità offline (tappe successive)
 
 - **Debian/Ubuntu**: partizionamento GPT (ESP + root), `unsquashfs` del filesystem live,
-  chroot per utente/locale/fuso, `grub-install --target=x86_64-efi --removable`.
+  chroot per utente/lingua/fuso orario, `grub-install --target=x86_64-efi --removable`.
 - **Windows**: partizionamento GPT (ESP + NTFS), `wimapply install.wim`,
-  copia dei file EFI dalla ISO + creazione BCD, `unattend.xml` per utente e impostazioni.
+  copia dei file di avvio EFI dalla ISO e creazione del BCD, `unattend.xml` per utente e impostazioni.
+
+## Test
+
+I test non devono mai richiedere un disco reale, i privilegi di root o la rete.
+I comandi esterni vengono sostituiti da finti equivalenti e i test dell'interfaccia
+girano sulla piattaforma `offscreen` di Qt. Quello che non si può verificare così
+è se un disco preparato dalla modalità VM si avvii davvero su hardware reale:
+per questo esiste il modello «report hardware» nelle issue.

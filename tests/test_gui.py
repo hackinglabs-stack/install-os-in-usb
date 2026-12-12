@@ -1,0 +1,177 @@
+"""Tests for the main window.
+
+The window is built on Qt's offscreen platform, so these run on headless CI.
+Disk detection is faked: no test ever looks at real hardware.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from install_os_in_usb.backends.base import BackendError, InstallMode
+from install_os_in_usb.core.disks import Disk
+from install_os_in_usb.gui import app as gui_app
+
+FAKE_DISK = Disk(device="/dev/sdz", model="Test Drive", size_gb=64.0, removable=True)
+
+
+@pytest.fixture
+def window(qapp, monkeypatch):
+    monkeypatch.setattr(gui_app.disks, "list_removable_disks", lambda: [FAKE_DISK])
+    monkeypatch.setattr(gui_app.privileges, "privilege_hint", lambda: "")
+    win = gui_app.MainWindow()
+    yield win
+    win.close()
+    win.deleteLater()
+
+
+@pytest.fixture
+def empty_window(qapp, monkeypatch):
+    monkeypatch.setattr(gui_app.disks, "list_removable_disks", list)
+    monkeypatch.setattr(gui_app.privileges, "privilege_hint", lambda: "")
+    win = gui_app.MainWindow()
+    yield win
+    win.close()
+    win.deleteLater()
+
+
+# ----------------------------------------------------------------------
+def test_the_window_lists_the_detected_drive(window):
+    assert window.disk_combo.count() == 1
+    assert window.selected_disk() == FAKE_DISK
+
+
+def test_an_empty_system_shows_a_placeholder(empty_window):
+    assert empty_window.disk_combo.count() == 1
+    assert empty_window.selected_disk() is None
+
+
+def test_vm_mode_is_the_default(window):
+    assert window.mode_combo.currentData() == InstallMode.VM.value
+
+
+def test_advanced_options_start_collapsed(window):
+    assert window.advanced_box.isChecked() is False
+    assert window.memory_spin.value() >= gui_app.vm.MIN_MEMORY_MB
+
+
+def test_the_memory_spin_box_cannot_leave_the_supported_range(window):
+    window.memory_spin.setValue(10)
+    assert window.memory_spin.value() == gui_app.vm.MIN_MEMORY_MB
+    window.memory_spin.setValue(10**9)
+    assert window.memory_spin.value() == gui_app.vm.MAX_MEMORY_MB
+
+
+# ----------------------------------------------------------------------
+def test_build_request_needs_an_iso(window):
+    with pytest.raises(BackendError, match="ISO"):
+        window.build_request()
+
+
+def test_build_request_needs_a_drive(empty_window, fake_iso):
+    empty_window.iso_edit.setText(fake_iso)
+    with pytest.raises(BackendError, match="disco"):
+        empty_window.build_request()
+
+
+def test_build_request_rejects_the_unfinished_modes(window, fake_iso):
+    window.iso_edit.setText(fake_iso)
+    window.mode_combo.setCurrentIndex(1)
+    with pytest.raises(BackendError, match="non è ancora disponibile"):
+        window.build_request()
+
+
+def test_build_request_collects_the_form(window, fake_iso):
+    window.iso_edit.setText(fake_iso)
+    window.memory_spin.setValue(8192)
+    window.cpu_spin.setValue(4)
+    request = window.build_request()
+    assert request.iso_path == fake_iso
+    assert request.disk_device == "/dev/sdz"
+    assert request.memory_mb == 8192
+    assert request.cpus == 4
+    assert request.mode is InstallMode.VM
+
+
+def test_build_request_trims_the_iso_path(window, fake_iso):
+    window.iso_edit.setText(f"  {fake_iso}  ")
+    assert window.build_request().iso_path == fake_iso
+
+
+# ----------------------------------------------------------------------
+def test_an_install_does_not_start_without_confirmation(window, fake_iso, monkeypatch):
+    monkeypatch.setattr(
+        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: ("", False))
+    )
+    window.iso_edit.setText(fake_iso)
+    window._start()
+    assert not window.running
+
+
+def test_the_confirmation_needs_the_exact_word(window, monkeypatch):
+    monkeypatch.setattr(
+        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: ("si", True))
+    )
+    assert window._confirm_erase(FAKE_DISK) is False
+    monkeypatch.setattr(
+        gui_app.QInputDialogCompat,
+        "get_text",
+        staticmethod(lambda *a: (f" {gui_app.CONFIRM_WORD.lower()} ", True)),
+    )
+    assert window._confirm_erase(FAKE_DISK) is True
+
+
+# ----------------------------------------------------------------------
+def test_running_controls_are_locked_and_released(window):
+    window._set_running(True)
+    assert window.start_btn.isEnabled() is False
+    assert window.cancel_btn.isEnabled() is True
+    assert window.disk_combo.isEnabled() is False
+    window._set_running(False)
+    assert window.start_btn.isEnabled() is True
+    assert window.cancel_btn.isEnabled() is False
+
+
+def test_quiet_mode_hides_the_qemu_output(window):
+    window.verbose_check.setChecked(False)
+    window._on_message("QEMU: riga rumorosa")
+    window._on_message("Avvio della macchina virtuale…")
+    text = window.log.toPlainText()
+    assert "rumorosa" not in text
+    assert "Avvio della macchina virtuale" in text
+
+
+def test_verbose_mode_shows_the_qemu_output(window):
+    window.verbose_check.setChecked(True)
+    window._on_message("QEMU: riga utile")
+    assert "riga utile" in window.log.toPlainText()
+
+
+def test_failures_are_written_to_the_log(window, monkeypatch):
+    monkeypatch.setattr(gui_app.QMessageBox, "critical", staticmethod(lambda *a, **k: None))
+    window._on_failure("disco occupato")
+    assert "ERRORE: disco occupato" in window.log.toPlainText()
+
+
+def test_success_fills_the_progress_bar(window, monkeypatch):
+    monkeypatch.setattr(gui_app.QMessageBox, "information", staticmethod(lambda *a, **k: None))
+    window._on_success("tutto a posto")
+    assert window.progress.value() == 100
+
+
+def test_the_requirements_button_writes_a_report(window, monkeypatch):
+    monkeypatch.setattr(gui_app.QMessageBox, "information", staticmethod(lambda *a, **k: None))
+    window._show_requirements()
+    assert "QEMU" in window.log.toPlainText()
+
+
+def test_cancel_without_a_running_install_does_nothing(window):
+    window._cancel()  # must not raise
+
+
+def test_the_window_closes_when_idle(window):
+    from PySide6.QtGui import QCloseEvent
+
+    event = QCloseEvent()
+    window.closeEvent(event)
+    assert event.isAccepted()

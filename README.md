@@ -5,7 +5,9 @@
 Install a complete operating system (Windows or Linux) on an external USB drive
 starting from an ISO file, from Windows 11 or Ubuntu/Debian, with a graphical interface.
 
-> **Status:** early stage (pre-alpha). Not usable yet.
+> **Status:** pre-alpha. VM mode (v0.1) is implemented and needs testing on real
+> hardware; the offline modes are not written yet. Treat every run as experimental
+> and never point it at a drive whose contents matter.
 
 ## Goal
 
@@ -17,7 +19,7 @@ starting from an ISO file, from Windows 11 or Ubuntu/Debian, with a graphical in
 
 ## Preview
 
-> Demo images rendered from the current interface with simulated data: the installation flow is not implemented yet.
+> Demo images rendered from the interface with simulated data.
 
 | Start: pick ISO and drive | Installation in progress (VM mode) | Installation finished (offline mode) |
 |---|---|---|
@@ -62,12 +64,28 @@ tests/                 # automated tests
 
 ## Roadmap
 
-- [ ] **v0.1** – GUI, USB drive detection, ISO selection, installation via QEMU (any OS)
+- [x] **v0.1** – GUI, USB drive detection, ISO selection, installation via QEMU (any OS)
 - [ ] **v0.2** – Offline mode for Debian/Ubuntu with user creation
 - [ ] **v0.3** – Offline mode for Windows 11 (wimlib + boot files + unattend.xml)
 - [ ] **v0.4** – Packages: AppImage/.deb for Linux, installer for Windows
 - [ ] **v0.5** – Interface internationalisation (Italian and English) and visual redesign
 - [ ] **v1.0** – First stable release
+
+## Using VM mode
+
+1. Install the requirements listed above.
+2. Start the program and press **Controlla requisiti** to check that QEMU and the
+   UEFI firmware were found.
+3. Pick the ISO and the target drive, then press **Avvia installazione** and type
+   the confirmation word: everything on that drive is about to be destroyed.
+4. The installer of the chosen operating system opens in a QEMU window. Complete
+   it as you would on a normal PC.
+5. Close the virtual machine when the installation has finished. The drive now
+   boots on other (UEFI) machines.
+
+**Windows 11 ISOs** stop with a requirements error because the virtual machine has
+no TPM 2.0 yet; the usual `Shift+F10` registry bypass works in the meantime.
+Adding an emulated TPM is tracked in the issue list.
 
 ## Warnings
 

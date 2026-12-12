@@ -11,9 +11,59 @@
 5. The user completes the native installer inside the QEMU window.
 6. When the virtual machine is closed, the drive is bootable on real hardware.
 
+## Modules
+
+| Module | Responsibility |
+|---|---|
+| `__main__.py` | Entry point. Imports Qt lazily so `--help`-style use stays fast. |
+| `gui/app.py` | The single window: form, log, progress bar, confirmations. |
+| `gui/worker.py` | `QThread` that runs a backend and reports back through signals. |
+| `core/disks.py` | Removable drive detection (`lsblk` on Linux, `Get-Disk` on Windows). |
+| `core/privileges.py` | Elevation: `pkexec`/`sudo` on Linux, UAC on Windows. |
+| `core/unmount.py` | Releases the target drive before it is written to. |
+| `backends/base.py` | Types shared by every backend: request, settings, errors. |
+| `backends/vm.py` | The QEMU engine (v0.1). |
+| `backends/linux_offline.py` | Planned for v0.2. |
+| `backends/windows_offline.py` | Planned for v0.3. |
+
+Backends never touch Qt and the GUI never runs a subprocess: everything crosses
+through `InstallRequest` and the progress callback, so a command-line front end
+could reuse the same engines later.
+
+## QEMU choices
+
+These are deliberate; please do not "optimise" them away without a hardware test.
+
+| Choice | Why |
+|---|---|
+| UEFI (OVMF) firmware | The drive has to boot on modern machines. A per-run writable copy of `OVMF_VARS` keeps the boot entries the installer creates without touching the shared system file. |
+| AHCI/SATA (`ide-hd`), not virtio | The Windows installer ships no virtio drivers, so a virtio drive is simply invisible to it. SATA is slower but works with every ISO. |
+| `-boot once=d` | Windows setup reboots halfway through. Booting the ISO only the first time lets the second boot continue from the drive instead of restarting the installer. |
+| `cache=none` | Nothing stays in a host cache that a sudden shutdown could lose. |
+| `-cpu max` | Exposes the richest CPU model the accelerator can offer, including the instructions Windows 11 checks for. |
+| User-mode networking | Lets the installer fetch updates and language packs without needing privileges for a bridge. |
+| No TPM yet | Windows 11 checks for TPM 2.0 and Secure Boot. Adding `swtpm` means another external dependency, so it is deferred; the documented workaround is the usual registry bypass in the installer. See the issue tracker. |
+
+## Privilege handling
+
+Only the command that touches the disk is elevated, not the whole application.
+`pkexec` is preferred on Linux because it prompts graphically, but it clears the
+environment — which would leave QEMU without a display — so `DISPLAY`,
+`XAUTHORITY`, `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` are re-injected through
+`env` on the far side. `sudo -E` is the fallback. On Windows the process as a
+whole is elevated by UAC.
+
 ## Offline modes (later stages)
 
 - **Debian/Ubuntu**: GPT partitioning (ESP + root), `unsquashfs` of the live filesystem,
   chroot for user/locale/timezone, `grub-install --target=x86_64-efi --removable`.
 - **Windows**: GPT partitioning (ESP + NTFS), `wimapply install.wim`,
   copy of the EFI boot files from the ISO plus BCD creation, `unattend.xml` for user and settings.
+
+## Testing
+
+Tests must never need a real disk, root privileges or the network. External
+commands are replaced with fakes, and the GUI tests run on Qt's `offscreen`
+platform. What this cannot cover is whether a drive produced by the VM backend
+actually boots on real hardware: that is what the hardware report template in
+the issue tracker is for.

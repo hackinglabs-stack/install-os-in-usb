@@ -41,3 +41,27 @@ where = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+# The rule set is pinned so a new ruff release cannot break CI on its own.
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import sorting
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "SIM",  # simplifications
+    "PIE",  # misc lints
+    "PL",   # pylint subset
+    "RUF",  # ruff-specific
+]
+ignore = [
+    # Imports are deferred on purpose: the entry point must not pull in Qt
+    # before it is needed, and a few modules import Qt lazily for testability.
+    "PLC0415",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests reach into private helpers on purpose and use many small assertions.
+"tests/*" = ["SLF001", "PLR2004"]

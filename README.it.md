@@ -5,7 +5,9 @@
 Installa un sistema operativo completo (Windows o Linux) su un disco esterno USB
 partendo da un file ISO, da Windows 11 o da Ubuntu/Debian, con interfaccia grafica.
 
-> **Stato:** progetto in fase iniziale (pre-alpha). Non ancora utilizzabile.
+> **Stato:** pre-alpha. La modalità macchina virtuale (v0.1) è implementata e va
+> provata su hardware reale; le modalità offline non sono ancora scritte. Considera
+> ogni esecuzione come sperimentale e non usarla su un disco con dati importanti.
 
 ## Obiettivo
 
@@ -17,7 +19,7 @@ partendo da un file ISO, da Windows 11 o da Ubuntu/Debian, con interfaccia grafi
 
 ## Anteprima
 
-> Immagini dimostrative generate dall'interfaccia attuale con dati simulati: il flusso di installazione non è ancora implementato.
+> Immagini dimostrative generate dall'interfaccia con dati simulati.
 
 | Avvio: scelta ISO e disco | Installazione in corso (modalità VM) | Installazione completata (modalità offline) |
 |---|---|---|
@@ -62,12 +64,29 @@ tests/                 # test automatici
 
 ## Roadmap
 
-- [ ] **v0.1** – GUI, rilevazione dischi USB, scelta ISO, installazione via QEMU (qualsiasi SO)
+- [x] **v0.1** – GUI, rilevazione dischi USB, scelta ISO, installazione via QEMU (qualsiasi SO)
 - [ ] **v0.2** – Modalità offline Debian/Ubuntu con creazione utente
 - [ ] **v0.3** – Modalità offline Windows 11 (wimlib + file di avvio + unattend.xml)
 - [ ] **v0.4** – Pacchetti: AppImage/.deb per Linux, installer per Windows
 - [ ] **v0.5** – Internazionalizzazione dell'interfaccia (italiano e inglese) e revisione grafica
 - [ ] **v1.0** – Prima versione stabile
+
+## Uso della modalità macchina virtuale
+
+1. Installa i requisiti elencati qui sopra.
+2. Avvia il programma e premi **Controlla requisiti** per verificare che QEMU e il
+   firmware UEFI siano stati trovati.
+3. Scegli la ISO e il disco di destinazione, premi **Avvia installazione** e scrivi
+   la parola di conferma: tutto ciò che si trova su quel disco sta per essere perso.
+4. L'installatore del sistema scelto si apre in una finestra di QEMU. Completalo
+   come faresti su un PC normale.
+5. Chiudi la macchina virtuale a installazione finita. Il disco ora si avvia su
+   altri computer (UEFI).
+
+**Con le ISO di Windows 11** l'installazione si ferma con un errore sui requisiti,
+perché la macchina virtuale non ha ancora un TPM 2.0; nel frattempo funziona la
+consueta modifica al registro con `Maiusc+F10`. L'aggiunta di un TPM emulato è
+tracciata nelle issue.
 
 ## Avvertenze
 
