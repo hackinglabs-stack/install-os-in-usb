@@ -166,3 +166,54 @@ def test_release_disk_rejects_other_systems(monkeypatch):
     monkeypatch.setattr(unmount.platform, "system", lambda: "Darwin")
     with pytest.raises(BackendError, match="non supportato"):
         unmount.release_disk("/dev/disk2")
+
+
+# ----------------------------------------------------------------------
+# Putting the drive back
+# ----------------------------------------------------------------------
+def test_restore_disk_does_nothing_on_linux(monkeypatch):
+    calls: list[list[str]] = []
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(unmount.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    assert unmount.restore_disk("/dev/sdz") == []
+    assert calls == []
+
+
+def test_restore_disk_brings_a_windows_disk_back_online(monkeypatch):
+    calls: list[list[str]] = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(unmount.subprocess, "run", run)
+    assert unmount.restore_disk(r"\\.\PhysicalDrive2") == ["Disco 2 rimesso online."]
+    assert "Set-Disk -Number 2 -IsOffline $false" in calls[0][-1]
+
+
+def test_restore_disk_warns_instead_of_raising(monkeypatch):
+    # It runs in a finally block: a failure here must not hide the real result.
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(
+        unmount.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="denied"),
+    )
+    messages = unmount.restore_disk(r"\\.\PhysicalDrive2")
+    assert messages and "rimasto offline" in messages[0]
+
+
+def test_restore_disk_survives_a_missing_powershell(monkeypatch):
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+
+    def missing(cmd, **kwargs):
+        raise FileNotFoundError("powershell")
+
+    monkeypatch.setattr(unmount.subprocess, "run", missing)
+    assert unmount.restore_disk(r"\\.\PhysicalDrive2")[0].startswith("Attenzione")
+
+
+def test_restore_disk_ignores_an_unknown_device(monkeypatch):
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+    assert unmount.restore_disk("D:") == []

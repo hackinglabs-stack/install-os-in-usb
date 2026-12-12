@@ -69,15 +69,68 @@ def test_build_command_without_firmware_has_no_pflash(fake_iso):
 # ----------------------------------------------------------------------
 # Firmware discovery
 # ----------------------------------------------------------------------
-def test_find_ovmf_picks_the_first_existing_file(tmp_path):
-    present = tmp_path / "OVMF_CODE.fd"
-    present.write_bytes(b"\x00")
-    code, varsfile = vm.find_ovmf(
-        code_candidates=(str(tmp_path / "missing.fd"), str(present)),
-        vars_candidates=(str(tmp_path / "missing_vars.fd"),),
+def test_find_ovmf_picks_the_first_complete_pair(tmp_path):
+    code = tmp_path / "OVMF_CODE.fd"
+    code.write_bytes(b"\x00")
+    variables = tmp_path / "OVMF_VARS.fd"
+    variables.write_bytes(b"\x00")
+    found_code, found_vars = vm.find_ovmf(
+        pairs=(
+            (str(tmp_path / "missing.fd"), str(tmp_path / "missing_vars.fd")),
+            (str(code), str(variables)),
+        )
     )
-    assert code == str(present)
-    assert varsfile is None
+    assert (found_code, found_vars) == (str(code), str(variables))
+
+
+def test_find_ovmf_refuses_half_a_pair(tmp_path):
+    # A code image paired with a variable store of a different size gives a
+    # machine that will not boot, so an incomplete pair must be skipped.
+    code = tmp_path / "OVMF_CODE_4M.fd"
+    code.write_bytes(b"\x00")
+    assert vm.find_ovmf(pairs=((str(code), str(tmp_path / "absent_VARS.fd")),)) == (None, None)
+
+
+def test_find_ovmf_skips_an_incomplete_pair_for_a_complete_one(tmp_path):
+    orphan_code = tmp_path / "orphan_CODE.fd"
+    orphan_code.write_bytes(b"\x00")
+    code = tmp_path / "good_CODE.fd"
+    code.write_bytes(b"\x00")
+    variables = tmp_path / "good_VARS.fd"
+    variables.write_bytes(b"\x00")
+    found = vm.find_ovmf(
+        pairs=(
+            (str(orphan_code), str(tmp_path / "nope.fd")),
+            (str(code), str(variables)),
+        )
+    )
+    assert found == (str(code), str(variables))
+
+
+def test_find_ovmf_resolves_firmware_shipped_with_qemu(tmp_path):
+    # The Windows build keeps share/ next to the binary.
+    share = tmp_path / "share"
+    share.mkdir()
+    (share / "code.fd").write_bytes(b"\x00")
+    (share / "vars.fd").write_bytes(b"\x00")
+    qemu = tmp_path / "qemu-system-x86_64.exe"
+    qemu.write_bytes(b"\x00")
+    code, variables = vm.find_ovmf(
+        pairs=(("share/code.fd", "share/vars.fd"),), qemu=str(qemu)
+    )
+    assert code == str(share / "code.fd")
+    assert variables == str(share / "vars.fd")
+
+
+def test_find_ovmf_ignores_relative_pairs_without_qemu(tmp_path):
+    assert vm.find_ovmf(pairs=(("share/code.fd", "share/vars.fd"),)) == (None, None)
+
+
+def test_the_shipped_firmware_pairs_are_consistent():
+    # Every pair must name a code image and a variable store, never two of one.
+    for code, variables in vm.FIRMWARE_PAIRS:
+        assert code != variables
+        assert "VARS" in variables.upper() or "vars" in variables
 
 
 def test_prepare_vars_copy_is_writable_and_separate(tmp_path):
@@ -170,6 +223,7 @@ def patched_vm(monkeypatch, tmp_path):
     varsfile.write_bytes(b"\x00")
     monkeypatch.setattr(vm, "qemu_binary", lambda: "/usr/bin/qemu-system-x86_64")
     monkeypatch.setattr(vm, "find_ovmf", lambda *a, **k: (str(code), str(varsfile)))
+    monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: [])
     monkeypatch.setattr(vm, "accelerator", lambda: "kvm,tcg")
     monkeypatch.setattr(vm.unmount, "release_disk", lambda device: [f"{device} liberato."])
     monkeypatch.setattr(vm.privileges, "elevate_command", lambda cmd, env=None: list(cmd))
@@ -264,3 +318,26 @@ def test_run_cleans_up_its_temporary_directory(patched_vm, monkeypatch, fake_iso
     patched_vm.run(make_request(fake_iso), lambda p, m: None)
     assert created
     assert not any(os.path.isdir(path) for path in created)
+
+
+def test_run_puts_a_windows_disk_back_online(patched_vm, monkeypatch, fake_iso):
+    restored: list[str] = []
+    monkeypatch.setattr(
+        vm.unmount,
+        "restore_disk",
+        lambda device: restored.append(device) or [f"Disco {device} rimesso online."],
+    )
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess())
+    messages: list[str] = []
+    patched_vm.run(make_request(fake_iso), lambda p, m: messages.append(m))
+    assert restored == ["/dev/sdz"]
+    assert any("rimesso online" in m for m in messages)
+
+
+def test_the_disk_is_restored_even_when_qemu_fails(patched_vm, monkeypatch, fake_iso):
+    restored: list[str] = []
+    monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: restored.append(device) or [])
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess([], returncode=3))
+    with pytest.raises(BackendError):
+        patched_vm.run(make_request(fake_iso), lambda p, m: None)
+    assert restored == ["/dev/sdz"]

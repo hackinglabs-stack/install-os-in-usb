@@ -81,8 +81,28 @@ def elevate_command(command: list[str], env: dict[str, str] | None = None) -> li
     if tool == "sudo":
         # -E keeps the environment, so the GUI variables survive on their own.
         return ["sudo", "-E", *command]
-    # "uac" or None: run as-is and let the caller report a missing privilege.
+    if tool == "uac":
+        return _windows_runas(command)
+    # No helper at all: run as-is and let the caller report the failure.
     return list(command)
+
+
+def _powershell_quote(value: str) -> str:
+    """Quote a value as a PowerShell single-quoted string literal."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _windows_runas(command: list[str]) -> list[str]:
+    """Build the PowerShell call that raises a UAC prompt and waits for the result.
+
+    ``-Wait`` matters: the caller treats the returned command as the
+    installation itself, so it has to block until the real process exits.
+    """
+    script = f"Start-Process -FilePath {_powershell_quote(command[0])} -Verb RunAs -Wait"
+    arguments = ",".join(_powershell_quote(argument) for argument in command[1:])
+    if arguments:
+        script += f" -ArgumentList @({arguments})"
+    return ["powershell", "-NoProfile", "-Command", script]
 
 
 def privilege_hint() -> str:
@@ -90,10 +110,7 @@ def privilege_hint() -> str:
     if is_elevated():
         return ""
     if platform.system() == "Windows":
-        return (
-            "Avvia il programma come amministratore: fai clic destro sul "
-            "collegamento e scegli «Esegui come amministratore»."
-        )
+        return "Windows chiederà la conferma dell'Account utente (UAC) prima di avviare QEMU."
     if elevation_tool() is None:
         return (
             "Non è stato trovato né pkexec né sudo. Installa il pacchetto "

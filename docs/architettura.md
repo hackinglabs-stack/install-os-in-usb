@@ -36,7 +36,7 @@ Sono scelte deliberate: non vanno «ottimizzate» senza una prova su hardware re
 
 | Scelta | Motivo |
 |---|---|
-| Firmware UEFI (OVMF) | Il disco deve avviarsi sui computer moderni. Una copia scrivibile di `OVMF_VARS` per ogni esecuzione conserva le voci di avvio create dall'installatore senza toccare il file di sistema condiviso. |
+| Firmware UEFI (OVMF) | Il disco deve avviarsi sui computer moderni. Una copia scrivibile di `OVMF_VARS` per ogni esecuzione conserva le voci di avvio create dall'installatore senza toccare il file di sistema condiviso. L'immagine del codice e quella delle variabili si prendono sempre come **coppia abbinata** da `FIRMWARE_PAIRS`: unire un'immagine da 4 MiB a variabili da 2 MiB produce una macchina che non si avvia, e il sintomo non somiglia per niente alla causa. |
 | AHCI/SATA (`ide-hd`), non virtio | L'installatore di Windows non contiene i driver virtio, quindi un disco virtio per lui semplicemente non esiste. SATA è più lento ma funziona con qualsiasi ISO. |
 | `-boot once=d` | L'installazione di Windows si riavvia a metà. Avviare la ISO solo la prima volta permette al secondo avvio di proseguire dal disco invece di ricominciare da capo. |
 | `cache=none` | Nulla resta nella cache del sistema ospite, dove uno spegnimento improvviso lo perderebbe. |
@@ -50,7 +50,23 @@ Viene elevato solo il comando che tocca il disco, non tutto il programma.
 Su Linux si preferisce `pkexec` perché mostra una richiesta grafica, ma azzera
 l'ambiente — lasciando QEMU senza schermo — quindi `DISPLAY`, `XAUTHORITY`,
 `WAYLAND_DISPLAY` e `XDG_RUNTIME_DIR` vengono reinseriti tramite `env` dall'altra
-parte. L'alternativa è `sudo -E`. Su Windows è UAC a elevare l'intero processo.
+parte. L'alternativa è `sudo -E`.
+
+Su Windows il comando viene avvolto in un `Start-Process -Verb RunAs -Wait` di
+PowerShell, che fa comparire la richiesta UAC. Il `-Wait` non è facoltativo: chi
+chiama considera il comando restituito come l'installazione stessa, quindi deve
+restare in attesa finché il processo reale non termina.
+
+## Restituzione del disco
+
+Il rilascio del disco viene annullato dove la piattaforma lo richiede. Su Windows
+il disco era stato messo offline, e un disco lasciato offline resta invisibile in
+Esplora file — cosa che somiglia in tutto a un disco distrutto dal programma:
+`restore_disk()` lo rimette online in un blocco `finally`, sia che l'installazione
+sia riuscita, fallita o stata annullata. Su Linux non c'è nulla da annullare: le
+partizioni smontate sono lo stato previsto. `restore_disk()` segnala gli errori
+invece di sollevarli, perché un problema nel riordino non deve mai nascondere
+l'esito dell'installazione.
 
 ## Modalità offline (tappe successive)
 

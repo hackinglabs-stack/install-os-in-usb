@@ -140,22 +140,28 @@ def _release_linux(device: str) -> list[str]:
     return messages
 
 
+def _set_windows_disk_offline(number: int, offline: bool) -> subprocess.CompletedProcess[str]:
+    """Take a Windows disk offline or bring it back online."""
+    flag = "$true" if offline else "$false"
+    script = (
+        f"Set-Disk -Number {number} -IsOffline {flag}; "
+        f"Set-Disk -Number {number} -IsReadOnly $false"
+    )
+    return subprocess.run(
+        ["powershell", "-NoProfile", "-Command", script],
+        capture_output=True,
+        text=True,
+        timeout=_TIMEOUT_S,
+        check=False,
+    )
+
+
 def _release_windows(device: str) -> list[str]:
     number = windows_disk_number(device)
     if number is None:
         raise BackendError(f"Nome del disco non riconosciuto: {device}")
-    script = (
-        f"Set-Disk -Number {number} -IsOffline $true; "
-        f"Set-Disk -Number {number} -IsReadOnly $false"
-    )
     try:
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", script],
-            capture_output=True,
-            text=True,
-            timeout=_TIMEOUT_S,
-            check=False,
-        )
+        result = _set_windows_disk_offline(number, True)
     except (OSError, subprocess.SubprocessError) as exc:
         raise BackendError(f"Impossibile mettere offline il disco {number}: {exc}") from exc
     if result.returncode != 0:
@@ -165,3 +171,31 @@ def _release_windows(device: str) -> list[str]:
             "Servono i privilegi di amministratore. " + detail
         )
     return [f"Disco {number} messo offline."]
+
+
+def restore_disk(device: str) -> list[str]:
+    """Undo :func:`release_disk` where the platform needs it.
+
+    Only Windows does: a disk left offline stays invisible in Explorer after the
+    installation, which looks exactly like a drive that was destroyed.  Linux
+    partitions simply stay unmounted, which is the expected state.
+
+    This runs in a ``finally`` block, so it reports problems instead of raising:
+    a failure to tidy up must not mask the result of the installation itself.
+    """
+    if platform.system() != "Windows":
+        return []
+    number = windows_disk_number(device)
+    if number is None:
+        return []
+    try:
+        result = _set_windows_disk_offline(number, False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [f"Attenzione: impossibile rimettere online il disco {number}: {exc}"]
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        return [
+            f"Attenzione: il disco {number} è rimasto offline. "
+            f"Rimettilo online da Gestione dischi. {detail}".strip()
+        ]
+    return [f"Disco {number} rimesso online."]
