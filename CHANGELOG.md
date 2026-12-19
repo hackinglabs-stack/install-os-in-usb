@@ -25,6 +25,15 @@ Planned work is tracked in the
   the rest follow a file at a time, and CONTRIBUTING explains how. Tests make sure
   every message has its Italian translation with the same placeholders, and
   `--self-test` that every package carries the catalog.
+- **The saved log's header speaks through the catalog**
+  ([#67](https://github.com/hackinglabs-stack/install-os-in-usb/issues/67)). The
+  header of the file saved with **Salva registro**, the one people attach to bug
+  and hardware reports, and QEMU's "not found" / "unreadable" notes now go through
+  `core.i18n.translate()`. A line with nothing to show is a whole message
+  (`ISO: (none)`, `Drive: (none)`), so each language can agree its own words, as
+  Italian does with `(nessuna)` and `(nessuno)`. The Italian file is unchanged byte
+  for byte, by [@Pietro00x](https://github.com/Pietro00x) in
+  [#70](https://github.com/hackinglabs-stack/install-os-in-usb/pull/70).
 
 ### Fixed
 
