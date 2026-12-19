@@ -8,6 +8,9 @@ What goes in, on purpose: program version, operating system, Python and QEMU
 versions, the selected mode and its requirements, the ISO path and the target
 device.  Nothing else about the machine, and the user's home directory is
 written as ``~`` wherever it appears.
+
+The header's words are in the interface language, like the rest of the
+program; the values in it are written as the window and the backends give them.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from datetime import datetime
 
 from install_os_in_usb.backends.base import Requirement
 from install_os_in_usb.core import proc
+from install_os_in_usb.core.i18n import translate
 
 _TIMEOUT_S = 10
 
@@ -34,7 +38,7 @@ def default_log_name(now: datetime | None = None) -> str:
 def qemu_version(qemu: str | None) -> str:
     """First line of ``qemu --version``, or a note saying why there is none."""
     if not qemu:
-        return "non trovato"
+        return translate("report", "not found")
     try:
         result = subprocess.run(
             [qemu, "--version"],
@@ -45,9 +49,9 @@ def qemu_version(qemu: str | None) -> str:
             creationflags=proc.no_window_flags(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        return f"non leggibile ({exc})"
+        return translate("report", "unreadable ({error})").format(error=exc)
     lines = (result.stdout or "").strip().splitlines()
-    return lines[0] if lines else "non leggibile"
+    return lines[0] if lines else translate("report", "unreadable")
 
 
 def _hide_home(text: str, home: str | None = None) -> str:
@@ -78,24 +82,33 @@ class ReportContext:
 
 
 def build_report(log_text: str, context: ReportContext) -> str:
-    """The saved file: a header, a separator, then the log as shown."""
+    """The saved file: a header, a separator, then the log as shown.
+
+    A line with nothing to show is one message ("ISO: (none)"), not a label
+    and a "(none)": the word agrees with what is missing, so Italian writes
+    "(nessuna)" for the ISO and "(nessuno)" for the drive.
+    """
     lines = [
-        "Install OS in USB — registro",
-        f"Versione: {context.version}",
-        f"Sistema operativo: {context.system}",
+        translate("report", "Install OS in USB — log"),
+        translate("report", "Version: {version}").format(version=context.version),
+        translate("report", "Operating system: {system}").format(system=context.system),
         f"Python: {context.python}",
-        f"QEMU: {context.qemu or 'non controllato'}",
-        f"Modalità: {context.mode}",
-        f"ISO: {context.iso_path or '(nessuna)'}",
-        f"Disco: {context.device or '(nessuno)'}",
-        "Requisiti:",
+        f"QEMU: {context.qemu}" if context.qemu else translate("report", "QEMU: not checked"),
+        translate("report", "Mode: {mode}").format(mode=context.mode),
+        f"ISO: {context.iso_path}" if context.iso_path else translate("report", "ISO: (none)"),
+        (
+            translate("report", "Drive: {device}").format(device=context.device)
+            if context.device
+            else translate("report", "Drive: (none)")
+        ),
+        translate("report", "Requirements:"),
     ]
     requirement_lines = [
         f"  {'✔' if r.found else '✘'} {r.name}: {r.detail}"
-        + (" (facoltativo)" if r.optional else "")
+        + (" " + translate("report", "(optional)") if r.optional else "")
         for r in context.requirements
     ]
-    lines += requirement_lines or ["  (nessuno)"]
+    lines += requirement_lines or ["  " + translate("report", "(none)")]
     lines += ["", "=" * 60, ""]
     return _hide_home("\n".join(lines) + log_text.rstrip("\n") + "\n", context.home)
 

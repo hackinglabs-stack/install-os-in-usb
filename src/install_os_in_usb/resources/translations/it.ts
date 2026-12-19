@@ -91,4 +91,63 @@
         <translation>Verrà chiesta la password di amministratore.</translation>
     </message>
 </context>
+<context>
+    <name>report</name>
+    <message>
+        <source>not found</source>
+        <translation>non trovato</translation>
+    </message>
+    <message>
+        <source>unreadable ({error})</source>
+        <translation>non leggibile ({error})</translation>
+    </message>
+    <message>
+        <source>unreadable</source>
+        <translation>non leggibile</translation>
+    </message>
+    <message>
+        <source>Install OS in USB — log</source>
+        <translation>Install OS in USB — registro</translation>
+    </message>
+    <message>
+        <source>Version: {version}</source>
+        <translation>Versione: {version}</translation>
+    </message>
+    <message>
+        <source>Operating system: {system}</source>
+        <translation>Sistema operativo: {system}</translation>
+    </message>
+    <message>
+        <source>QEMU: not checked</source>
+        <translation>QEMU: non controllato</translation>
+    </message>
+    <message>
+        <source>Mode: {mode}</source>
+        <translation>Modalità: {mode}</translation>
+    </message>
+    <message>
+        <source>ISO: (none)</source>
+        <translation>ISO: (nessuna)</translation>
+    </message>
+    <message>
+        <source>Drive: {device}</source>
+        <translation>Disco: {device}</translation>
+    </message>
+    <message>
+        <source>Drive: (none)</source>
+        <translation>Disco: (nessuno)</translation>
+    </message>
+    <message>
+        <source>Requirements:</source>
+        <translation>Requisiti:</translation>
+    </message>
+    <message>
+        <source>(optional)</source>
+        <translation>(facoltativo)</translation>
+    </message>
+    <message>
+        <source>(none)</source>
+        <translation>(nessuno)</translation>
+    </message>
+</context>
 </TS>
