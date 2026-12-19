@@ -27,6 +27,7 @@ from dataclasses import dataclass
 
 from install_os_in_usb.backends.base import BackendError, DiskIdentity, InstallMode
 from install_os_in_usb.core import proc
+from install_os_in_usb.core.i18n import translate
 
 GB = 1_000_000_000
 
@@ -155,7 +156,7 @@ def _linux_disks() -> list[Disk]:
         size = int(dev.get("size") or 0)
         disks.append(Disk(
             device=f"/dev/{dev['name']}",
-            model=(dev.get("model") or "Sconosciuto").strip(),
+            model=(dev.get("model") or translate("disks", "Unknown")).strip(),
             size_gb=size / GB,
             removable=True,
             size_bytes=size,
@@ -251,7 +252,7 @@ def _windows_disks() -> list[Disk]:
         size = int(d.get("Size") or 0)
         disks.append(Disk(
             device=f"\\\\.\\PhysicalDrive{d['Number']}",
-            model=d.get("FriendlyName") or "Sconosciuto",
+            model=d.get("FriendlyName") or translate("disks", "Unknown"),
             size_gb=size / GB,
             removable=True,
             size_bytes=size,
@@ -330,8 +331,11 @@ def check_capacity(iso_size: int, disk: Disk, mode: InstallMode) -> None:
     if size < required_disk_bytes(iso_size, mode):
         needed = required_label_gb(iso_size, mode)
         raise BackendError(
-            f"Il disco {disk.device} è troppo piccolo: servono almeno {needed} GB, "
-            f"il disco ne ha {format_gb(size)}."
+            translate(
+                "disks",
+                "The drive {device} is too small: it needs at least {needed} GB, "
+                "the drive has {size}.",
+            ).format(device=disk.device, needed=needed, size=format_gb(size))
         )
 
 
@@ -340,8 +344,11 @@ def check_not_source(iso_path: str, disk: Disk, holders: Iterable[str] | None = 
     found = disks_holding(iso_path) if holders is None else set(holders)
     if disk.device in found:
         raise BackendError(
-            f"Il file ISO si trova proprio sul disco {disk.device}, che verrebbe "
-            "cancellato. Copia la ISO su un altro disco e riprova."
+            translate(
+                "disks",
+                "The ISO file is on the drive {device} itself, which would be "
+                "erased. Copy the ISO to another drive and try again.",
+            ).format(device=disk.device)
         )
 
 
@@ -352,13 +359,23 @@ def identity_mismatch(expected: DiskIdentity, actual: DiskIdentity) -> str:
     """
     differences: list[str] = []
     if expected.serial and actual.serial and expected.serial != actual.serial:
-        differences.append(f"numero di serie {actual.serial} invece di {expected.serial}")
+        differences.append(
+            translate("disks", "serial number {actual} instead of {expected}").format(
+                actual=actual.serial, expected=expected.serial
+            )
+        )
     if expected.size_bytes and actual.size_bytes and expected.size_bytes != actual.size_bytes:
         differences.append(
-            f"{format_gb(actual.size_bytes)} GB invece di {format_gb(expected.size_bytes)} GB"
+            translate("disks", "{actual} GB instead of {expected} GB").format(
+                actual=format_gb(actual.size_bytes), expected=format_gb(expected.size_bytes)
+            )
         )
     if expected.model and actual.model and expected.model != actual.model:
-        differences.append(f"modello «{actual.model}» invece di «{expected.model}»")
+        differences.append(
+            translate("disks", 'model "{actual}" instead of "{expected}"').format(
+                actual=actual.model, expected=expected.model
+            )
+        )
     return ", ".join(differences)
 
 
@@ -385,12 +402,19 @@ def ensure_unchanged(
     current = find_disk(device, listing)
     if current is None:
         raise BackendError(
-            f"Il disco {device} non è più collegato, o non è più tra i dischi USB "
-            "che si possono cancellare. Ricollegalo, premi «Aggiorna» e riprova."
+            translate(
+                "disks",
+                "The drive {device} is no longer connected, or no longer among the "
+                "USB drives that can be erased. Plug it in again, press \"Refresh\" "
+                "and try again.",
+            ).format(device=device)
         )
     mismatch = identity_mismatch(expected, current.identity())
     if mismatch:
         raise BackendError(
-            f"{device} non è più il disco che hai scelto ({mismatch}). "
-            "Premi «Aggiorna», ricontrolla il disco e riprova."
+            translate(
+                "disks",
+                "{device} is no longer the drive you chose ({differences}). "
+                "Press \"Refresh\", check the drive again and try again.",
+            ).format(device=device, differences=mismatch)
         )

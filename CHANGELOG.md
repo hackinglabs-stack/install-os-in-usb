@@ -21,8 +21,11 @@ Planned work is tracked in the
   `INSTALL_OS_IN_USB_LANGUAGE=en` shows the messages already moved to English. The
   first to move were the end-of-installation messages and the advice on getting
   administrator or root rights (fifteen messages; on Windows the English names the
-  menu entries as English Windows does, "Run as administrator", "Terminal (Admin)");
-  the rest follow a file at a time, and CONTRIBUTING explains how. Tests make sure
+  menu entries as English Windows does, "Run as administrator", "Terminal (Admin)"),
+  then the drive checks that stop an erase (too small, holds the ISO, unplugged or
+  swapped) and the messages of releasing the drive (unmounting it on Linux, taking
+  it offline on Windows), whose Italian was compared byte for byte with the old
+  text in every path; the rest follow a file at a time, and CONTRIBUTING explains how. Tests make sure
   every message has its Italian translation with the same placeholders, and
   `--self-test` that every package carries the catalog.
 - **The saved log's header speaks through the catalog**

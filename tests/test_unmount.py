@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from install_os_in_usb.backends.base import BackendError
-from install_os_in_usb.core import unmount
+from install_os_in_usb.core import i18n, unmount
 
 LSBLK_TREE = {
     "blockdevices": [
@@ -217,3 +217,75 @@ def test_restore_disk_survives_a_missing_powershell(monkeypatch):
 def test_restore_disk_ignores_an_unknown_device(monkeypatch):
     monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
     assert unmount.restore_disk("D:") == []
+
+
+# ----------------------------------------------------------------------
+# The messages in English (v0.5, #18).  The Italian ones are pinned by the
+# tests above; these check the English source text.
+# ----------------------------------------------------------------------
+def test_releasing_on_linux_in_english(monkeypatch):
+    i18n.install("en")
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(unmount, "mounted_partitions", lambda device: [])
+    assert unmount.release_disk("/dev/sdz") == ["No partition mounted on /dev/sdz."]
+    monkeypatch.setattr(unmount, "mounted_partitions", lambda device: ["/dev/sdz1", "/dev/sdz2"])
+    monkeypatch.setattr(unmount, "_unmount_linux_partition", lambda part: part.endswith("1"))
+    with pytest.raises(BackendError) as raised:
+        unmount.release_disk("/dev/sdz")
+    assert str(raised.value) == (
+        "Could not unmount /dev/sdz2. Close the programs that are using the drive "
+        "and try again."
+    )
+
+
+def test_the_unmount_failure_in_italian_word_for_word(monkeypatch):
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(unmount, "mounted_partitions", lambda device: ["/dev/sdz1", "/dev/sdz2"])
+    monkeypatch.setattr(unmount, "_unmount_linux_partition", lambda part: False)
+    with pytest.raises(BackendError) as raised:
+        unmount.release_disk("/dev/sdz")
+    assert str(raised.value) == (
+        "Impossibile smontare: /dev/sdz1, /dev/sdz2. Chiudi i programmi che stanno "
+        "usando il disco e riprova."
+    )
+
+
+@pytest.mark.parametrize(
+    ("returncode", "release", "restore"),
+    [
+        (0, ["Disk 4 taken offline."], ["Disk 4 back online."]),
+        (
+            1,
+            "Could not take disk 4 offline. Administrator rights are needed. denied",
+            ["Warning: disk 4 is still offline. Bring it back online from Disk "
+             "Management. denied"],
+        ),
+    ],
+)
+def test_windows_disks_in_english(monkeypatch, returncode, release, restore):
+    i18n.install("en")
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(
+        unmount.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, returncode, stdout="", stderr="denied"),
+    )
+    if returncode == 0:
+        assert unmount.release_disk(r"\\.\PhysicalDrive4") == release
+    else:
+        with pytest.raises(BackendError) as raised:
+            unmount.release_disk(r"\\.\PhysicalDrive4")
+        assert str(raised.value) == release
+    assert unmount.restore_disk(r"\\.\PhysicalDrive4") == restore
+
+
+def test_a_disk_left_offline_without_details_ends_with_no_space(monkeypatch):
+    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(
+        unmount.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr=""),
+    )
+    assert unmount.restore_disk(r"\\.\PhysicalDrive4") == [
+        "Attenzione: il disco 4 è rimasto offline. Rimettilo online da Gestione dischi."
+    ]

@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from install_os_in_usb.core import disks
+from install_os_in_usb.core import disks, i18n
 
 LSBLK_OUTPUT = {
     "blockdevices": [
@@ -411,3 +411,65 @@ def test_disks_holding_by_findmnt_ignores_network_and_virtual_filesystems(monkey
         lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "server:/export\n", ""),
     )
     assert disks._linux_disks_by_findmnt("/mnt/nfs/x.iso") == set()
+
+
+# ----------------------------------------------------------------------
+# The messages in English (v0.5, #18).  Italian is what users get until the
+# program follows the machine's language: these messages stop an erase, so the
+# first test pins the Italian of each one word for word.
+# ----------------------------------------------------------------------
+def _refusals() -> list[str]:
+    small = make_disk(int(15.9 * disks.GB))
+    picked = disks.DiskIdentity(model="Stick", size_bytes=8 * disks.GB, serial="A")
+    swapped = make_disk(64 * disks.GB, serial="B", model="Backup")
+    texts = []
+    for check in (
+        lambda: disks.check_capacity(16 * disks.GB, small, disks.InstallMode.VM),
+        lambda: disks.check_not_source("/iso/x.iso", small, ["/dev/sdz"]),
+        lambda: disks.ensure_unchanged("/dev/sdz", picked, []),
+        lambda: disks.ensure_unchanged("/dev/sdz", picked, [swapped]),
+    ):
+        with pytest.raises(disks.BackendError) as raised:
+            check()
+        texts.append(str(raised.value))
+    return texts
+
+
+def test_the_refusals_in_italian_word_for_word():
+    assert _refusals() == [
+        "Il disco /dev/sdz è troppo piccolo: servono almeno 48 GB, il disco ne ha 15,9.",
+        "Il file ISO si trova proprio sul disco /dev/sdz, che verrebbe cancellato. "
+        "Copia la ISO su un altro disco e riprova.",
+        "Il disco /dev/sdz non è più collegato, o non è più tra i dischi USB che si "
+        "possono cancellare. Ricollegalo, premi «Aggiorna» e riprova.",
+        "/dev/sdz non è più il disco che hai scelto (numero di serie B invece di A, "
+        "64 GB invece di 8 GB, modello «Backup» invece di «Stick»). "
+        "Premi «Aggiorna», ricontrolla il disco e riprova.",
+    ]
+
+
+def test_the_refusals_in_english():
+    i18n.install("en")
+    texts = _refusals()
+    assert texts[0].startswith("The drive /dev/sdz is too small: it needs at least 48 GB")
+    assert "Copy the ISO to another drive" in texts[1]
+    assert "is no longer connected" in texts[2]
+    assert texts[3] == (
+        "/dev/sdz is no longer the drive you chose (serial number B instead of A, "
+        '64 GB instead of 8 GB, model "Backup" instead of "Stick"). '
+        'Press "Refresh", check the drive again and try again.'
+    )
+
+
+def test_a_drive_without_a_model_is_unknown_in_english(monkeypatch):
+    i18n.install("en")
+    tree = {"blockdevices": [{"name": "sdz", "type": "disk", "tran": "usb", "rm": True,
+                              "size": 8 * disks.GB, "model": None}]}
+    monkeypatch.setattr(disks.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        disks.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(tree), stderr=""),
+    )
+    (disk,) = disks.list_removable_disks()
+    assert disk.model == "Unknown"

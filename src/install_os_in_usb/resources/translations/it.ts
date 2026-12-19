@@ -17,6 +17,41 @@
     </message>
 </context>
 <context>
+    <name>disks</name>
+    <message>
+        <source>Unknown</source>
+        <translation>Sconosciuto</translation>
+    </message>
+    <message>
+        <source>The drive {device} is too small: it needs at least {needed} GB, the drive has {size}.</source>
+        <translation>Il disco {device} è troppo piccolo: servono almeno {needed} GB, il disco ne ha {size}.</translation>
+    </message>
+    <message>
+        <source>The ISO file is on the drive {device} itself, which would be erased. Copy the ISO to another drive and try again.</source>
+        <translation>Il file ISO si trova proprio sul disco {device}, che verrebbe cancellato. Copia la ISO su un altro disco e riprova.</translation>
+    </message>
+    <message>
+        <source>serial number {actual} instead of {expected}</source>
+        <translation>numero di serie {actual} invece di {expected}</translation>
+    </message>
+    <message>
+        <source>{actual} GB instead of {expected} GB</source>
+        <translation>{actual} GB invece di {expected} GB</translation>
+    </message>
+    <message>
+        <source>model &quot;{actual}&quot; instead of &quot;{expected}&quot;</source>
+        <translation>modello «{actual}» invece di «{expected}»</translation>
+    </message>
+    <message>
+        <source>The drive {device} is no longer connected, or no longer among the USB drives that can be erased. Plug it in again, press &quot;Refresh&quot; and try again.</source>
+        <translation>Il disco {device} non è più collegato, o non è più tra i dischi USB che si possono cancellare. Ricollegalo, premi «Aggiorna» e riprova.</translation>
+    </message>
+    <message>
+        <source>{device} is no longer the drive you chose ({differences}). Press &quot;Refresh&quot;, check the drive again and try again.</source>
+        <translation>{device} non è più il disco che hai scelto ({differences}). Premi «Aggiorna», ricontrolla il disco e riprova.</translation>
+    </message>
+</context>
+<context>
     <name>privileges</name>
     <message>
         <source>Close the program and start it again by right-clicking it and choosing &quot;Run as administrator&quot;, or from its Start menu entry if you installed it.</source>
@@ -148,6 +183,53 @@
     <message>
         <source>(none)</source>
         <translation>(nessuno)</translation>
+    </message>
+</context>
+<context>
+    <name>unmount</name>
+    <message>
+        <source>Unsupported operating system: {system}</source>
+        <translation>Sistema operativo non supportato: {system}</translation>
+    </message>
+    <message>
+        <source>No partition mounted on {device}.</source>
+        <translation>Nessuna partizione montata su {device}.</translation>
+    </message>
+    <message>
+        <source>Unmounted {partition}.</source>
+        <translation>Smontata {partition}.</translation>
+    </message>
+    <message>
+        <source>Could not unmount {partitions}. Close the programs that are using the drive and try again.</source>
+        <translation>Impossibile smontare: {partitions}. Chiudi i programmi che stanno usando il disco e riprova.</translation>
+    </message>
+    <message>
+        <source>Unrecognised drive name: {device}</source>
+        <translation>Nome del disco non riconosciuto: {device}</translation>
+    </message>
+    <message>
+        <source>Could not take disk {number} offline: {error}</source>
+        <translation>Impossibile mettere offline il disco {number}: {error}</translation>
+    </message>
+    <message>
+        <source>Could not take disk {number} offline. Administrator rights are needed. {detail}</source>
+        <translation>Impossibile mettere offline il disco {number}. Servono i privilegi di amministratore. {detail}</translation>
+    </message>
+    <message>
+        <source>Disk {number} taken offline.</source>
+        <translation>Disco {number} messo offline.</translation>
+    </message>
+    <message>
+        <source>Warning: could not bring disk {number} back online: {error}</source>
+        <translation>Attenzione: impossibile rimettere online il disco {number}: {error}</translation>
+    </message>
+    <message>
+        <source>Warning: disk {number} is still offline. Bring it back online from Disk Management. {detail}</source>
+        <translation>Attenzione: il disco {number} è rimasto offline. Rimettilo online da Gestione dischi. {detail}</translation>
+    </message>
+    <message>
+        <source>Disk {number} back online.</source>
+        <translation>Disco {number} rimesso online.</translation>
     </message>
 </context>
 </TS>

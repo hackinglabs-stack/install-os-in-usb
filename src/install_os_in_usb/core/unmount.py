@@ -14,6 +14,7 @@ import subprocess
 
 from install_os_in_usb.backends.base import BackendError
 from install_os_in_usb.core import proc
+from install_os_in_usb.core.i18n import translate
 
 _WINDOWS_DEVICE_RE = re.compile(r"PhysicalDrive(\d+)$", re.IGNORECASE)
 
@@ -121,25 +122,30 @@ def release_disk(device: str) -> list[str]:
         return _release_linux(device)
     if system == "Windows":
         return _release_windows(device)
-    raise BackendError(f"Sistema operativo non supportato: {system}")
+    raise BackendError(
+        translate("unmount", "Unsupported operating system: {system}").format(system=system)
+    )
 
 
 def _release_linux(device: str) -> list[str]:
     messages: list[str] = []
     mounted = mounted_partitions(device)
     if not mounted:
-        return [f"Nessuna partizione montata su {device}."]
+        return [translate("unmount", "No partition mounted on {device}.").format(device=device)]
     failed: list[str] = []
     for partition in mounted:
         if _unmount_linux_partition(partition):
-            messages.append(f"Smontata {partition}.")
+            done = translate("unmount", "Unmounted {partition}.")
+            messages.append(done.format(partition=partition))
         else:
             failed.append(partition)
     if failed:
         raise BackendError(
-            "Impossibile smontare: "
-            + ", ".join(failed)
-            + ". Chiudi i programmi che stanno usando il disco e riprova."
+            translate(
+                "unmount",
+                "Could not unmount {partitions}. Close the programs that are using "
+                "the drive and try again.",
+            ).format(partitions=", ".join(failed))
         )
     return messages
 
@@ -164,18 +170,27 @@ def _set_windows_disk_offline(number: int, offline: bool) -> subprocess.Complete
 def _release_windows(device: str) -> list[str]:
     number = windows_disk_number(device)
     if number is None:
-        raise BackendError(f"Nome del disco non riconosciuto: {device}")
+        raise BackendError(
+            translate("unmount", "Unrecognised drive name: {device}").format(device=device)
+        )
     try:
         result = _set_windows_disk_offline(number, True)
     except (OSError, subprocess.SubprocessError) as exc:
-        raise BackendError(f"Impossibile mettere offline il disco {number}: {exc}") from exc
+        raise BackendError(
+            translate("unmount", "Could not take disk {number} offline: {error}").format(
+                number=number, error=exc
+            )
+        ) from exc
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
         raise BackendError(
-            f"Impossibile mettere offline il disco {number}. "
-            "Servono i privilegi di amministratore. " + detail
+            translate(
+                "unmount",
+                "Could not take disk {number} offline. Administrator rights are "
+                "needed. {detail}",
+            ).format(number=number, detail=detail)
         )
-    return [f"Disco {number} messo offline."]
+    return [translate("unmount", "Disk {number} taken offline.").format(number=number)]
 
 
 def restore_disk(device: str) -> list[str]:
@@ -196,11 +211,20 @@ def restore_disk(device: str) -> list[str]:
     try:
         result = _set_windows_disk_offline(number, False)
     except (OSError, subprocess.SubprocessError) as exc:
-        return [f"Attenzione: impossibile rimettere online il disco {number}: {exc}"]
+        return [
+            translate("unmount", "Warning: could not bring disk {number} back online: {error}")
+            .format(number=number, error=exc)
+        ]
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
+        # "Disk Management" is the name Windows gives the tool in English.
         return [
-            f"Attenzione: il disco {number} è rimasto offline. "
-            f"Rimettilo online da Gestione dischi. {detail}".strip()
+            translate(
+                "unmount",
+                "Warning: disk {number} is still offline. Bring it back online from "
+                "Disk Management. {detail}",
+            )
+            .format(number=number, detail=detail)
+            .strip()
         ]
-    return [f"Disco {number} rimesso online."]
+    return [translate("unmount", "Disk {number} back online.").format(number=number)]
