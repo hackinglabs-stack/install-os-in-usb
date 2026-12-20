@@ -24,8 +24,9 @@ Planned work is tracked in the
   menu entries as English Windows does, "Run as administrator", "Terminal (Admin)"),
   then the drive checks that stop an erase (too small, holds the ISO, unplugged or
   swapped) and the messages of releasing the drive (unmounting it on Linux, taking
-  it offline on Windows), whose Italian was compared byte for byte with the old
-  text in every path; the rest follow a file at a time, and CONTRIBUTING explains
+  it offline on Windows), and the check of the boot files a drive needs on other PCs
+  (`EFI/BOOT/BOOTX64.EFI`, shim's `fbx64.efi`, mounting the EFI partition), whose
+  Italian was compared byte for byte with the old text in every path; the rest follow a file at a time, and CONTRIBUTING explains
   how. Tests make sure every message has its Italian translation with the same
   placeholders, and
   `--self-test` that every package carries the catalog.

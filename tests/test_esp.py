@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from install_os_in_usb.core import esp
+from install_os_in_usb.core import esp, i18n
 
 
 def files(*paths: str) -> dict[str, str]:
@@ -551,3 +551,154 @@ def test_mounted_esp_goes_to_the_code_for_this_system(monkeypatch, system, expec
     monkeypatch.setattr(esp, "linux_esp_partition", lambda device: "/dev/sdz1")
     with esp.mounted_esp("/dev/sdz") as root:
         assert root == expected
+
+
+# ----------------------------------------------------------------------
+# The messages in English (v0.5, #18).  A drive that would not start on
+# another PC is refused with these words, so the Italian is pinned word for
+# word too: moving the messages to English must not change what Italian
+# users read.
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("language", "missing", "no_grub"),
+    [
+        (
+            "it",
+            "Sulla partizione EFI manca EFI/BOOT/BOOTX64.EFI: il disco non si avvierebbe "
+            "sugli altri PC.",
+            "EFI/BOOT/BOOTX64.EFI è shim, ma accanto non c'è grubx64.efi: il disco si "
+            "fermerebbe all'avvio con «Failed to open \\EFI\\BOOT\\grubx64.efi».",
+        ),
+        (
+            "en",
+            "EFI/BOOT/BOOTX64.EFI is missing from the EFI partition: the drive would not "
+            "start on other PCs.",
+            "EFI/BOOT/BOOTX64.EFI is shim, but there is no grubx64.efi next to it: the "
+            'drive would stop while starting with "Failed to open \\EFI\\BOOT\\grubx64.efi".',
+        ),
+    ],
+)
+def test_the_refusals_of_a_freshly_written_esp_word_for_word(
+    tmp_path, language, missing, no_grub
+):
+    i18n.install(language)
+    make_esp(tmp_path, {"EFI/debian/grubx64.efi": b"grub"})
+    with pytest.raises(esp.BackendError) as raised:
+        esp.check_removable_loader(str(tmp_path))
+    assert str(raised.value) == missing
+    make_esp(tmp_path, {"EFI/BOOT/BOOTX64.EFI": b"shim"})
+    with pytest.raises(esp.BackendError) as raised:
+        esp.check_removable_loader(str(tmp_path), shim=True)
+    assert str(raised.value) == no_grub
+
+
+def test_the_repair_in_english(tmp_path):
+    i18n.install("en")
+    make_esp(tmp_path, {
+        "EFI/ubuntu/shimx64.efi": b"shim", "EFI/ubuntu/grubx64.efi": b"grub",
+        "EFI/ubuntu/fbx64.efi": b"fb", "EFI/BOOT/grubx64.efi": b"other",
+    })
+    assert esp.repair_fallback(str(tmp_path)) == [
+        "Added EFI/BOOT/BOOTX64.EFI (a copy of EFI/ubuntu/shimx64.efi): without it, the "
+        "drive would only have started in the virtual machine.",
+        "Note: EFI/BOOT/grubx64.efi was already there and has been left as it was.",
+    ]
+    assert esp.repair_fallback(str(tmp_path)) == [
+        "EFI/BOOT/BOOTX64.EFI is there: the drive starts on other UEFI PCs too."
+    ]
+
+
+def test_the_shim_fallback_lines_in_english(tmp_path):
+    i18n.install("en")
+    make_esp(tmp_path, {"EFI/BOOT/BOOTX64.EFI": b"shim", "EFI/BOOT/fbx64.efi": b"fb"})
+    assert esp.settle_shim_fallback(str(tmp_path), esp.esp_files(str(tmp_path))) == [
+        "Note: the drive holds shim's fbx64.efi: the first time the drive starts on a "
+        "PC, a boot entry will be added to that PC's firmware. It has been left where "
+        "it is because, without grubx64.efi next to BOOTX64.EFI, it is what starts the "
+        "drive."
+    ]
+    make_esp(tmp_path, {"EFI/BOOT/grubx64.efi": b"grub"})
+    assert esp.settle_shim_fallback(str(tmp_path), esp.esp_files(str(tmp_path))) == [
+        "Removed fbx64.efi: no boot entry will be written into the PCs' firmware."
+    ]
+
+
+def test_nothing_to_start_in_english(tmp_path):
+    i18n.install("en")
+    make_esp(tmp_path, {"EFI/Linux/arch-linux.efi": b"uki"})
+    assert esp.repair_fallback(str(tmp_path)) == [
+        "Warning: the EFI partition holds no boot loader this program recognises. The "
+        "drive may only start in the virtual machine.",
+        "Note: the EFI partition holds a bootable kernel (EFI/Linux/arch-linux.efi) but "
+        "no boot "
+        "manager: the drive only starts where the firmware has an entry pointing to "
+        "that file.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "it",
+            "la partizione EFI è rimasta montata in {folder} (Il volume è in uso.): prima "
+            "di staccare il disco usa «Rimozione sicura dell'hardware»",
+        ),
+        (
+            "en",
+            "the EFI partition is still mounted in {folder} (Il volume è in uso.): before "
+            'unplugging the drive, use "Safely Remove Hardware"',
+        ),
+    ],
+)
+def test_a_partition_left_mounted_on_windows_word_for_word(powershell, language, expected):
+    i18n.install(language)
+    powershell.remove = 1
+    with pytest.raises(esp.BackendError) as stuck, esp._windows_mounted(
+        r"\\.\PhysicalDrive3"
+    ):
+        pass
+    assert str(stuck.value) == expected.format(folder=powershell.folder)
+
+
+def test_the_best_effort_check_in_english(monkeypatch):
+    i18n.install("en")
+
+    @contextlib.contextmanager
+    def nothing(device):
+        yield None
+
+    monkeypatch.setattr(esp, "mounted_esp", nothing)
+    assert esp.ensure_fallback_loader("/dev/sdz") == [
+        "Warning: no EFI partition found on the drive. The drive may not start on "
+        "other PCs."
+    ]
+
+    @contextlib.contextmanager
+    def broken(device):
+        raise esp.BackendError("could not mount /dev/sdz1: busy")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(esp, "mounted_esp", broken)
+    assert esp.ensure_fallback_loader("/dev/sdz") == [
+        "Warning: the boot files could not be checked (could not mount /dev/sdz1: busy). "
+        "If the drive does not start on another PC, choose it from the firmware's boot "
+        "menu."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stderr", "expected"),
+    [
+        ("lsblk: unknown column", "lsblk could not read /dev/sdz (code 1): lsblk: unknown column"),
+        ("", "lsblk could not read /dev/sdz (code 1)"),
+    ],
+)
+def test_a_failed_lsblk_in_english(monkeypatch, stderr, expected):
+    i18n.install("en")
+    monkeypatch.setattr(
+        esp, "_run", lambda command: subprocess.CompletedProcess(command, 1, "", stderr)
+    )
+    with pytest.raises(esp.BackendError) as raised:
+        esp.linux_esp_partition("/dev/sdz")
+    assert str(raised.value) == expected

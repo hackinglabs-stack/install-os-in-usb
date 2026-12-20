@@ -46,6 +46,7 @@ from dataclasses import dataclass, field
 
 from install_os_in_usb.backends.base import BackendError
 from install_os_in_usb.core import proc, unmount
+from install_os_in_usb.core.i18n import translate
 
 ESP_TYPE_GUID = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
@@ -55,6 +56,8 @@ REMOVABLE_PATH = "EFI/BOOT/BOOTX64.EFI"
 SHIM_FALLBACK = "EFI/BOOT/fbx64.efi"
 SHIM_SECOND_STAGE = "EFI/BOOT/grubx64.efi"
 _WINDOWS_LOADER = "efi/microsoft/boot/bootmgfw.efi"
+# How shim names SHIM_SECOND_STAGE when it cannot find it.
+_SHIM_MISSING_GRUB = "\\EFI\\BOOT\\grubx64.efi"
 # Windows' directory is recognised by its own rule.  Every other directory
 # under EFI/ is a candidate, EFI/BOOT included: an installer can leave its
 # loader there under its own name and never create BOOTX64.EFI.
@@ -179,7 +182,12 @@ def plan_fallback(files: dict[str, str]) -> FallbackPlan:
                 elif existing != source:
                     # Somebody put it there; it is not ours to replace.  (A
                     # loader found in EFI/BOOT itself is its own companion.)
-                    notes = (*notes, f"Nota: {existing} c'era già ed è rimasto com'era.")
+                    notes = (
+                        *notes,
+                        translate(
+                            "esp", "Note: {path} was already there and has been left as it was."
+                        ).format(path=existing),
+                    )
             # Last: firmware starts BOOTX64.EFI as soon as it exists, so by
             # then everything it loads has to be in place.
             copies.append((first, REMOVABLE_PATH))
@@ -192,9 +200,12 @@ def plan_fallback(files: dict[str, str]) -> FallbackPlan:
     if kernels:
         notes = (
             *notes,
-            f"Nota: sulla partizione EFI c'è un kernel avviabile ({kernels[0]}) ma nessun "
-            "boot manager: il disco si avvia solo dove il firmware ha una voce che punta "
-            "a quel file.",
+            translate(
+                "esp",
+                "Note: the EFI partition holds a bootable kernel ({kernel}) but no boot "
+                "manager: the drive only starts where the firmware has an entry pointing "
+                "to that file.",
+            ).format(kernel=kernels[0]),
         )
     return FallbackPlan("missing", notes=notes)
 
@@ -248,12 +259,20 @@ def settle_shim_fallback(
     verdict = fallback_verdict(files, shim)
     if verdict == "remove":
         os.unlink(os.path.join(root, *files[SHIM_FALLBACK.lower()].split("/")))
-        return ["Rimosso fbx64.efi: nessuna voce verrà scritta nel firmware dei PC."]
+        return [
+            translate(
+                "esp", "Removed fbx64.efi: no boot entry will be written into the PCs' firmware."
+            )
+        ]
     if verdict == "keep":
         return [
-            "Nota: sul disco c'è fbx64.efi di shim: al primo avvio su ogni PC verrà "
-            "aggiunta una voce di avvio nel firmware di quel PC. È rimasto dov'è perché, "
-            "senza grubx64.efi accanto a BOOTX64.EFI, è ciò che fa partire il disco."
+            translate(
+                "esp",
+                "Note: the drive holds shim's fbx64.efi: the first time the drive starts "
+                "on a PC, a boot entry will be added to that PC's firmware. It has been "
+                "left where it is because, without grubx64.efi next to BOOTX64.EFI, it is "
+                "what starts the drive.",
+            )
         ]
     return []
 
@@ -269,13 +288,21 @@ def check_removable_loader(root: str, shim: bool | None = None) -> list[str]:
     files = esp_files(root)
     if REMOVABLE_PATH.lower() not in files:
         raise BackendError(
-            "Sulla partizione EFI manca EFI/BOOT/BOOTX64.EFI: il disco non si "
-            "avvierebbe sugli altri PC."
+            translate(
+                "esp",
+                "EFI/BOOT/BOOTX64.EFI is missing from the EFI partition: the drive would "
+                "not start on other PCs.",
+            )
         )
     if shim and SHIM_SECOND_STAGE.lower() not in files:
+        # The firmware's own words, quoted as the user will see them; the
+        # path is a placeholder so that no catalog has to spell backslashes.
         raise BackendError(
-            "EFI/BOOT/BOOTX64.EFI è shim, ma accanto non c'è grubx64.efi: il disco si "
-            "fermerebbe all'avvio con «Failed to open \\EFI\\BOOT\\grubx64.efi»."
+            translate(
+                "esp",
+                "EFI/BOOT/BOOTX64.EFI is shim, but there is no grubx64.efi next to it: "
+                "the drive would stop while starting with \"Failed to open {path}\".",
+            ).format(path=_SHIM_MISSING_GRUB)
         )
     return settle_shim_fallback(root, files, shim)
 
@@ -312,20 +339,28 @@ def check_and_repair(root: str) -> BootCheck:
     plan = plan_fallback(files)
     if plan.status == "ok":
         return BootCheck("ok", (
-            "EFI/BOOT/BOOTX64.EFI presente: il disco si avvia anche su altri PC UEFI.",
+            translate(
+                "esp", "EFI/BOOT/BOOTX64.EFI is there: the drive starts on other UEFI PCs too."
+            ),
             *settle_shim_fallback(root, files, plan.shim),
         ))
     if plan.status == "missing":
         return BootCheck("missing", (
-            "Attenzione: sulla partizione EFI non c'è un bootloader riconosciuto. "
-            "Il disco potrebbe avviarsi solo nella macchina virtuale.",
+            translate(
+                "esp",
+                "Warning: the EFI partition holds no boot loader this program recognises. "
+                "The drive may only start in the virtual machine.",
+            ),
             *plan.notes,
         ))
     for source, destination in plan.copies:
         _copy_into_place(root, source, destination)
     return BootCheck("repaired", (
-        f"Aggiunto EFI/BOOT/BOOTX64.EFI (copia di {plan.source}): senza, il disco si "
-        "sarebbe avviato solo nella macchina virtuale.",
+        translate(
+            "esp",
+            "Added EFI/BOOT/BOOTX64.EFI (a copy of {source}): without it, the drive would "
+            "only have started in the virtual machine.",
+        ).format(source=plan.source),
         *plan.notes,
         *settle_shim_fallback(root, esp_files(root), plan.shim),
     ))
@@ -362,14 +397,20 @@ def linux_esp_partition(device: str) -> str | None:
     # a drive without an EFI partition.
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
+        failed = (
+            translate("esp", "lsblk could not read {device} (code {code}): {detail}")
+            if detail
+            else translate("esp", "lsblk could not read {device} (code {code})")
+        )
         raise BackendError(
-            f"lsblk non è riuscito a leggere {device} (codice {result.returncode})"
-            + (f": {detail}" if detail else "")
+            failed.format(device=device, code=result.returncode, detail=detail)
         )
     try:
         nodes = json.loads(result.stdout or "{}").get("blockdevices", [])
     except json.JSONDecodeError as exc:
-        raise BackendError(f"risposta di lsblk non leggibile per {device}") from exc
+        raise BackendError(
+            translate("esp", "unreadable answer from lsblk for {device}").format(device=device)
+        ) from exc
     stack = list(nodes)
     while stack:
         node = stack.pop(0)
@@ -396,7 +437,11 @@ def _linux_mounted(partition: str) -> Iterator[str]:
     result = _run(["udisksctl", "mount", "-b", partition, "--no-user-interaction"])
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
-        raise BackendError(f"impossibile montare {partition}: {detail}")
+        raise BackendError(
+            translate("esp", "could not mount {partition}: {detail}").format(
+                partition=partition, detail=detail
+            )
+        )
     try:
         match = _MOUNTED_AT_RE.search((result.stdout or "").strip())
         # The message may be worded differently in another version: ask
@@ -407,7 +452,11 @@ def _linux_mounted(partition: str) -> Iterator[str]:
             else _run(["lsblk", "-no", "MOUNTPOINT", partition]).stdout.strip()
         )
         if not mountpoint:
-            raise BackendError(f"{partition} montata, ma non si sa dove")
+            raise BackendError(
+                translate("esp", "{partition} was mounted, but where is not known").format(
+                    partition=partition
+                )
+            )
         yield mountpoint
     finally:
         _run(["udisksctl", "unmount", "-b", partition, "--no-user-interaction"])
@@ -439,7 +488,9 @@ def _windows_mounted(device: str) -> Iterator[str | None]:
     if result.returncode != 0:
         os.rmdir(folder)
         detail = (result.stderr or result.stdout or "").strip()
-        raise BackendError(f"impossibile montare la partizione EFI: {detail}")
+        raise BackendError(
+            translate("esp", "could not mount the EFI partition: {detail}").format(detail=detail)
+        )
     try:
         yield folder
     finally:
@@ -449,11 +500,21 @@ def _windows_mounted(device: str) -> Iterator[str | None]:
             # mounted under %TEMP%, and a drive with a mounted volume is
             # not one to pull out.
             detail = (removed.stderr or removed.stdout or "").strip()
-            raise BackendError(
-                f"la partizione EFI è rimasta montata in {folder}"
-                + (f" ({detail})" if detail else "")
-                + ": prima di staccare il disco usa «Rimozione sicura dell'hardware»"
+            # English Windows calls it "Safely Remove Hardware".
+            stuck = (
+                translate(
+                    "esp",
+                    "the EFI partition is still mounted in {folder} ({detail}): before "
+                    "unplugging the drive, use \"Safely Remove Hardware\"",
+                )
+                if detail
+                else translate(
+                    "esp",
+                    "the EFI partition is still mounted in {folder}: before unplugging "
+                    "the drive, use \"Safely Remove Hardware\"",
+                )
             )
+            raise BackendError(stuck.format(folder=folder, detail=detail))
         with contextlib.suppress(OSError):
             os.rmdir(folder)
 
@@ -487,8 +548,11 @@ def check_fallback_loader(device: str) -> BootCheck:
         with mounted_esp(device) as root:
             done = (
                 BootCheck("no-esp", (
-                    "Attenzione: nessuna partizione EFI trovata sul disco. Il disco "
-                    "potrebbe non avviarsi sugli altri PC.",
+                    translate(
+                        "esp",
+                        "Warning: no EFI partition found on the drive. The drive may not "
+                        "start on other PCs.",
+                    ),
                 ))
                 if root is None
                 else check_and_repair(root)
@@ -496,10 +560,16 @@ def check_fallback_loader(device: str) -> BootCheck:
     except (OSError, subprocess.SubprocessError, BackendError) as exc:
         if done is not None:
             # The check was made; what failed is giving the partition back.
-            return BootCheck(done.status, (*done.lines, f"Attenzione: {exc}."))
+            return BootCheck(done.status, (
+                *done.lines,
+                translate("esp", "Warning: {error}.").format(error=exc),
+            ))
         return BootCheck("failed", (
-            f"Attenzione: controllo dei file di avvio non riuscito ({exc}). Se il disco "
-            "non si avvia su un altro PC, sceglilo dal menu di avvio del firmware.",
+            translate(
+                "esp",
+                "Warning: the boot files could not be checked ({error}). If the drive "
+                "does not start on another PC, choose it from the firmware's boot menu.",
+            ).format(error=exc),
         ))
     return done
 

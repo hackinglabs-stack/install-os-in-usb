@@ -52,6 +52,89 @@
     </message>
 </context>
 <context>
+    <name>esp</name>
+    <message>
+        <source>Note: {path} was already there and has been left as it was.</source>
+        <translation>Nota: {path} c&apos;era già ed è rimasto com&apos;era.</translation>
+    </message>
+    <message>
+        <source>Note: the EFI partition holds a bootable kernel ({kernel}) but no boot manager: the drive only starts where the firmware has an entry pointing to that file.</source>
+        <translation>Nota: sulla partizione EFI c&apos;è un kernel avviabile ({kernel}) ma nessun boot manager: il disco si avvia solo dove il firmware ha una voce che punta a quel file.</translation>
+    </message>
+    <message>
+        <source>Removed fbx64.efi: no boot entry will be written into the PCs&apos; firmware.</source>
+        <translation>Rimosso fbx64.efi: nessuna voce verrà scritta nel firmware dei PC.</translation>
+    </message>
+    <message>
+        <source>Note: the drive holds shim&apos;s fbx64.efi: the first time the drive starts on a PC, a boot entry will be added to that PC&apos;s firmware. It has been left where it is because, without grubx64.efi next to BOOTX64.EFI, it is what starts the drive.</source>
+        <translation>Nota: sul disco c&apos;è fbx64.efi di shim: al primo avvio su ogni PC verrà aggiunta una voce di avvio nel firmware di quel PC. È rimasto dov&apos;è perché, senza grubx64.efi accanto a BOOTX64.EFI, è ciò che fa partire il disco.</translation>
+    </message>
+    <message>
+        <source>EFI/BOOT/BOOTX64.EFI is missing from the EFI partition: the drive would not start on other PCs.</source>
+        <translation>Sulla partizione EFI manca EFI/BOOT/BOOTX64.EFI: il disco non si avvierebbe sugli altri PC.</translation>
+    </message>
+    <message>
+        <source>EFI/BOOT/BOOTX64.EFI is shim, but there is no grubx64.efi next to it: the drive would stop while starting with &quot;Failed to open {path}&quot;.</source>
+        <translation>EFI/BOOT/BOOTX64.EFI è shim, ma accanto non c&apos;è grubx64.efi: il disco si fermerebbe all&apos;avvio con «Failed to open {path}».</translation>
+    </message>
+    <message>
+        <source>EFI/BOOT/BOOTX64.EFI is there: the drive starts on other UEFI PCs too.</source>
+        <translation>EFI/BOOT/BOOTX64.EFI presente: il disco si avvia anche su altri PC UEFI.</translation>
+    </message>
+    <message>
+        <source>Warning: the EFI partition holds no boot loader this program recognises. The drive may only start in the virtual machine.</source>
+        <translation>Attenzione: sulla partizione EFI non c&apos;è un bootloader riconosciuto. Il disco potrebbe avviarsi solo nella macchina virtuale.</translation>
+    </message>
+    <message>
+        <source>Added EFI/BOOT/BOOTX64.EFI (a copy of {source}): without it, the drive would only have started in the virtual machine.</source>
+        <translation>Aggiunto EFI/BOOT/BOOTX64.EFI (copia di {source}): senza, il disco si sarebbe avviato solo nella macchina virtuale.</translation>
+    </message>
+    <message>
+        <source>lsblk could not read {device} (code {code}): {detail}</source>
+        <translation>lsblk non è riuscito a leggere {device} (codice {code}): {detail}</translation>
+    </message>
+    <message>
+        <source>lsblk could not read {device} (code {code})</source>
+        <translation>lsblk non è riuscito a leggere {device} (codice {code})</translation>
+    </message>
+    <message>
+        <source>unreadable answer from lsblk for {device}</source>
+        <translation>risposta di lsblk non leggibile per {device}</translation>
+    </message>
+    <message>
+        <source>could not mount {partition}: {detail}</source>
+        <translation>impossibile montare {partition}: {detail}</translation>
+    </message>
+    <message>
+        <source>{partition} was mounted, but where is not known</source>
+        <translation>{partition} montata, ma non si sa dove</translation>
+    </message>
+    <message>
+        <source>could not mount the EFI partition: {detail}</source>
+        <translation>impossibile montare la partizione EFI: {detail}</translation>
+    </message>
+    <message>
+        <source>the EFI partition is still mounted in {folder} ({detail}): before unplugging the drive, use &quot;Safely Remove Hardware&quot;</source>
+        <translation>la partizione EFI è rimasta montata in {folder} ({detail}): prima di staccare il disco usa «Rimozione sicura dell&apos;hardware»</translation>
+    </message>
+    <message>
+        <source>the EFI partition is still mounted in {folder}: before unplugging the drive, use &quot;Safely Remove Hardware&quot;</source>
+        <translation>la partizione EFI è rimasta montata in {folder}: prima di staccare il disco usa «Rimozione sicura dell&apos;hardware»</translation>
+    </message>
+    <message>
+        <source>Warning: no EFI partition found on the drive. The drive may not start on other PCs.</source>
+        <translation>Attenzione: nessuna partizione EFI trovata sul disco. Il disco potrebbe non avviarsi sugli altri PC.</translation>
+    </message>
+    <message>
+        <source>Warning: {error}.</source>
+        <translation>Attenzione: {error}.</translation>
+    </message>
+    <message>
+        <source>Warning: the boot files could not be checked ({error}). If the drive does not start on another PC, choose it from the firmware&apos;s boot menu.</source>
+        <translation>Attenzione: controllo dei file di avvio non riuscito ({error}). Se il disco non si avvia su un altro PC, sceglilo dal menu di avvio del firmware.</translation>
+    </message>
+</context>
+<context>
     <name>privileges</name>
     <message>
         <source>Close the program and start it again by right-clicking it and choosing &quot;Run as administrator&quot;, or from its Start menu entry if you installed it.</source>
