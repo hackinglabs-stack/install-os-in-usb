@@ -50,6 +50,7 @@ from install_os_in_usb.backends.base import (
     Requirement,
 )
 from install_os_in_usb.core import disks, esp, privileges, proc, unmount
+from install_os_in_usb.core.i18n import translate
 
 ESP_SIZE_MB = 300
 MSR_SIZE_MB = 16
@@ -81,12 +82,6 @@ _PRO_RE = re.compile(r"\bpro$", re.IGNORECASE)
 IMAGE_ARCHITECTURES: dict[int, str] = {0: "x86", 5: "arm", 6: "ia64", 9: "amd64", 12: "arm64"}
 # The same, should a DISM ever answer with a word instead of the number.
 _ARCHITECTURE_NAMES: dict[str, str] = {"x64": "amd64", "x86_64": "amd64", "i386": "x86"}
-_ARCHITECTURE_LABELS: dict[str, str] = {
-    "x86": "a 32 bit (x86)",
-    "arm": "ARM a 32 bit",
-    "arm64": "ARM a 64 bit (arm64)",
-    "ia64": "Itanium",
-}
 _TIMEOUT_S = 120
 
 
@@ -147,7 +142,9 @@ def pick_letters(used: set[str], count: int = 2) -> list[str]:
     taken = {letter.upper() for letter in used}
     free = [c for c in (*_PREFERRED_LETTERS, *_FALLBACK_LETTERS) if c not in taken]
     if len(free) < count:
-        raise BackendError("Non ci sono lettere di unità libere per le partizioni.")
+        raise BackendError(
+            translate("windows_offline", "There are no free drive letters for the partitions.")
+        )
     return free[:count]
 
 
@@ -187,7 +184,11 @@ def parse_images(output: str) -> list[WimImage]:
     try:
         data = json.loads(output) if output.strip() else []
     except json.JSONDecodeError as exc:
-        raise BackendError(f"Elenco delle edizioni illeggibile: {exc}") from exc
+        raise BackendError(
+            translate("windows_offline", "Could not read the list of editions: {error}").format(
+                error=exc
+            )
+        ) from exc
     if isinstance(data, dict):
         data = [data]
     return [
@@ -208,7 +209,9 @@ def choose_image(images: list[WimImage], preferred: str = "") -> WimImage:
     a home-made portable system usually wants it, otherwise the first one.
     """
     if not images:
-        raise BackendError("L'immagine di Windows non contiene nessuna edizione.")
+        raise BackendError(
+            translate("windows_offline", "The Windows image does not contain any edition.")
+        )
     wanted = preferred.strip().lower()
     if wanted:
         exact = [i for i in images if i.name.lower() == wanted]
@@ -218,7 +221,11 @@ def choose_image(images: list[WimImage], preferred: str = "") -> WimImage:
         if exact or partial:
             return (exact or partial)[0]
         names = ", ".join(i.name for i in images)
-        raise BackendError(f"Edizione «{preferred}» non trovata. Edizioni disponibili: {names}.")
+        raise BackendError(
+            translate(
+                "windows_offline", 'Edition "{edition}" not found. Available editions: {editions}.'
+            ).format(edition=preferred, editions=names)
+        )
     pro = [i for i in images if _PRO_RE.search(i.name)]
     return pro[0] if pro else images[0]
 
@@ -228,7 +235,11 @@ def parse_languages(output: str) -> tuple[list[str], str]:
     try:
         data = json.loads(output) if output.strip() else {}
     except json.JSONDecodeError as exc:
-        raise BackendError(f"Dettagli dell'edizione illeggibili: {exc}") from exc
+        raise BackendError(
+            translate("windows_offline", "Could not read the edition details: {error}").format(
+                error=exc
+            )
+        ) from exc
     if isinstance(data, list):
         data = data[0] if data else {}
     languages = [str(language) for language in data.get("Languages") or []]
@@ -249,7 +260,11 @@ def parse_architecture(output: str) -> str:
     try:
         data = json.loads(output) if output.strip() else {}
     except json.JSONDecodeError as exc:
-        raise BackendError(f"Dettagli dell'edizione illeggibili: {exc}") from exc
+        raise BackendError(
+            translate("windows_offline", "Could not read the edition details: {error}").format(
+                error=exc
+            )
+        ) from exc
     if isinstance(data, list):
         data = data[0] if data else {}
     code = data.get("Architecture")
@@ -279,13 +294,29 @@ def require_supported_architecture(architecture: str) -> None:
     """
     if not architecture or architecture == unattend.ARCHITECTURE:
         return
-    label = _ARCHITECTURE_LABELS.get(architecture, f"di tipo {architecture}")
     raise BackendError(
-        f"Questa immagine di Windows è per processori {label}. Il programma prepara "
-        "solo dischi per PC a 64 bit (x64): con un'altra architettura Windows "
-        "ignorerebbe in silenzio il file di risposte, quindi niente account locale e "
-        "dischi interni degli altri PC lasciati online. Usa un'ISO di Windows a 64 bit "
-        "(x64)."
+        translate(
+            "windows_offline",
+            "This Windows image is for {processors}. The program only prepares drives "
+            "for 64-bit (x64) PCs: with any other architecture Windows would silently "
+            "ignore the answer file, which means no local account and other PCs' "
+            "internal disks left online. Use a 64-bit (x64) Windows ISO.",
+        ).format(processors=_processors(architecture))
+    )
+
+
+def _processors(architecture: str) -> str:
+    """The processors an image is for, as the refusal above names them."""
+    if architecture == "x86":
+        return translate("windows_offline", "32-bit (x86) processors")
+    if architecture == "arm":
+        return translate("windows_offline", "32-bit ARM processors")
+    if architecture == "arm64":
+        return translate("windows_offline", "64-bit ARM (arm64) processors")
+    if architecture == "ia64":
+        return translate("windows_offline", "Itanium processors")
+    return translate("windows_offline", "processors of type {architecture}").format(
+        architecture=architecture
     )
 
 
@@ -311,12 +342,18 @@ def find_image(root: str) -> str:
             return path
     if os.path.isfile(os.path.join(root, *SPLIT_IMAGE.split("/"))):
         raise BackendError(
-            "Questa ISO contiene un'immagine di Windows divisa in più file "
-            "(install.swm), non ancora supportata. Usa un'ISO originale Microsoft."
+            translate(
+                "windows_offline",
+                "This ISO holds a Windows image split into several files (install.swm), "
+                "which is not supported yet. Use an original Microsoft ISO.",
+            )
         )
     raise BackendError(
-        "Questa ISO non contiene un'installazione di Windows (sources\\install.wim "
-        "o sources\\install.esd). Per altri sistemi usa la modalità macchina virtuale."
+        translate(
+            "windows_offline",
+            "This ISO does not hold a Windows installation (sources\\install.wim or "
+            "sources\\install.esd). For other systems, use virtual machine mode.",
+        )
     )
 
 
@@ -342,39 +379,56 @@ def account_settings(
 def validate_request(request: InstallRequest) -> None:
     """Raise :class:`BackendError` when the request cannot be carried out."""
     if not request.iso_path:
-        raise BackendError("Nessun file ISO selezionato.")
+        raise BackendError(translate("windows_offline", "No ISO file selected."))
     if not os.path.isfile(request.iso_path):
-        raise BackendError(f"File ISO non trovato: {request.iso_path}")
+        raise BackendError(
+            translate("windows_offline", "ISO file not found: {path}").format(path=request.iso_path)
+        )
     if not request.disk_device:
-        raise BackendError("Nessun disco USB selezionato.")
+        raise BackendError(translate("windows_offline", "No USB drive selected."))
     if unmount.windows_disk_number(request.disk_device) is None:
-        raise BackendError(f"Nome del disco non riconosciuto: {request.disk_device}")
+        raise BackendError(
+            translate("windows_offline", "Drive name not recognised: {device}").format(
+                device=request.disk_device
+            )
+        )
     unattend.validate_windows_settings(request.user)
 
 
 def check_requirements() -> list[Requirement]:
     """Report which external dependencies of this backend are available."""
     on_windows = platform.system() == "Windows"
+    # "Windows" and the tool names are names, the same in every language, and
+    # _install() lists the missing ones by them: they stay out of the catalog.
     requirements = [
         Requirement(
             name="Windows",
             found=on_windows,
             detail=platform.system()
             if on_windows
-            else "per ora funziona solo da Windows: da Linux usa la modalità macchina virtuale",
+            else translate(
+                "windows_offline",
+                "only works from Windows for now: from Linux, use virtual machine mode",
+            ),
         )
     ]
     for tool in REQUIRED_TOOLS:
         path = shutil.which(tool)
         requirements.append(
-            Requirement(name=tool, found=path is not None, detail=path or f"{tool} non trovato")
+            Requirement(
+                name=tool,
+                found=path is not None,
+                detail=path or translate("windows_offline", "{tool} not found").format(tool=tool),
+            )
         )
     elevated = privileges.is_elevated()
     requirements.append(
         Requirement(
-            name="Privilegi di amministratore",
+            name=translate("windows_offline", "Administrator privileges"),
             found=elevated,
-            detail="sì" if elevated else privileges.run_as_admin_detail(),
+            detail=translate("windows_offline", "yes")
+            if elevated
+            else privileges.run_as_admin_detail(),
         )
     )
     return requirements
@@ -387,17 +441,19 @@ def host_problem() -> str:
     to be told the mode cannot run here.
     """
     if platform.system() != "Windows":
-        return (
-            "La modalità offline per Windows per ora funziona solo da Windows. "
-            "Da Linux usa «Macchina virtuale»."
+        return translate(
+            "windows_offline",
+            "Offline Windows mode only works from Windows for now. From Linux, use "
+            '"Virtual machine".',
         )
     if not privileges.is_elevated():
         # The installed executable always asks for elevation, so this mostly
         # reaches people running from source; the advice names their build.
-        return (
-            "La modalità offline per Windows scrive il disco con diskpart e DISM, quindi "
-            "servono i privilegi di amministratore. " + privileges.run_as_admin_hint()
-        )
+        return translate(
+            "windows_offline",
+            "Offline Windows mode writes the drive with diskpart and DISM, so it needs "
+            "administrator privileges. {hint}",
+        ).format(hint=privileges.run_as_admin_hint())
     return ""
 
 
@@ -468,82 +524,120 @@ class WindowsOfflineBackend:
         try:
             return self._install(request, progress)
         except _Cancelled:
-            progress(100, "Installazione annullata.")
+            progress(100, translate("windows_offline", "Installation cancelled."))
             return 0
 
     def _install(self, request: InstallRequest, progress: ProgressCallback) -> int:
-        progress(0, "Controllo dei requisiti…")
+        progress(0, translate("windows_offline", "Checking the requirements…"))
         validate_request(request)
         if platform.system() != "Windows":
             raise BackendError(
-                "La modalità offline per Windows per ora funziona solo da Windows. "
-                "Da Linux usa la modalità macchina virtuale."
+                translate(
+                    "windows_offline",
+                    "Offline Windows mode only works from Windows for now. From Linux, "
+                    "use virtual machine mode.",
+                )
             )
         missing = [r.name for r in check_requirements() if not r.found]
         if missing:
-            raise BackendError("Requisiti mancanti: " + ", ".join(missing) + ".")
+            raise BackendError(
+                translate("windows_offline", "Missing requirements: {requirements}.").format(
+                    requirements=", ".join(missing)
+                )
+            )
         disk_number = unmount.windows_disk_number(request.disk_device)
         assert disk_number is not None  # checked by validate_request
 
         self._workdir = tempfile.mkdtemp(prefix="install-os-in-usb-")
-        progress(2, "Apertura della ISO…")
+        progress(2, translate("windows_offline", "Opening the ISO…"))
         iso_root = self._mount_iso(request.iso_path)
         image = find_image(iso_root)
         self._check_cancelled()
 
-        progress(4, "Lettura delle edizioni di Windows…")
+        progress(4, translate("windows_offline", "Reading the Windows editions…"))
         chosen = choose_image(self._list_images(image), request.windows_edition)
-        progress(None, f"Edizione: {chosen.name} (indice {chosen.index}).")
+        progress(
+            None,
+            translate("windows_offline", "Edition: {edition} (index {index}).").format(
+                edition=chosen.name, index=chosen.index
+            ),
+        )
         details = self._image_details(image, chosen.index)
         # Before the drive is touched: see require_supported_architecture().
         self._check_architecture(details, progress)
         languages, default_language = parse_languages(details)
         account = account_settings(request, languages, default_language)
-        progress(None, f"Lingua di Windows: {account.ui_language}.")
+        progress(
+            None,
+            translate("windows_offline", "Windows language: {language}.").format(
+                language=account.ui_language
+            ),
+        )
         self._check_cancelled()
 
         esp_letter, windows_letter = pick_letters(used_drive_letters())
-        progress(6, f"Preparazione del disco {request.disk_device}…")
+        progress(
+            6,
+            translate("windows_offline", "Preparing the drive {device}…").format(
+                device=request.disk_device
+            ),
+        )
         disks.ensure_unchanged(request.disk_device, request.expected_disk)
-        progress(8, "Creazione delle partizioni (GPT: EFI, MSR, Windows)…")
+        progress(
+            8, translate("windows_offline", "Creating the partitions (GPT: EFI, MSR, Windows)…")
+        )
         self._diskpart(diskpart_script(disk_number, esp_letter, windows_letter))
         # Only now are the letters certainly ours: if diskpart stopped before
         # assigning them, cleanup must not take them from another volume.
         self._letters = [esp_letter, windows_letter]
         target = f"{windows_letter}:\\"
 
-        progress(APPLY_LOW, f"Copia di {chosen.name} sul disco (la parte più lunga)…")
+        progress(
+            APPLY_LOW,
+            translate(
+                "windows_offline", "Copying {edition} to the drive (the longest part)…"
+            ).format(edition=chosen.name),
+        )
         self._apply_image(image, chosen.index, target, progress)
 
-        progress(82, "Scrittura del file di risposte (account, lingua, fuso orario)…")
+        progress(
+            82,
+            translate("windows_offline", "Writing the answer file (account, language, time zone)…"),
+        )
         panther = os.path.join(target, "Windows", "Panther")
         self._write_file(
             os.path.join(panther, "unattend.xml"), unattend.offline_answer_file(account)
         )
 
-        progress(85, "Dischi interni degli altri PC offline (SAN policy)…")
+        progress(
+            85,
+            translate("windows_offline", "Keeping other PCs' internal disks offline (SAN policy)…"),
+        )
         san_policy = os.path.join(self._workdir, "san_policy.xml")
         self._write_file(san_policy, unattend.san_policy_answer_file())
         self._run_command(apply_unattend_command(target, san_policy))
 
-        progress(90, "Scrittura dei file di avvio UEFI (bcdboot)…")
+        progress(90, translate("windows_offline", "Writing the UEFI boot files (bcdboot)…"))
         windows_dir = os.path.join(target, "Windows")
         self._run_command(
             bcdboot_command(
                 windows_dir, esp_letter, account.ui_language, image_bcdboot(windows_dir)
             )
         )
-        progress(94, "Controllo dell'avvio su altri PC…")
+        progress(94, translate("windows_offline", "Checking that it boots on other PCs…"))
         for line in esp.repair_fallback(f"{esp_letter}:\\"):
             progress(None, line)
 
-        progress(96, "Scrittura dei dati rimasti in memoria sul disco…")
+        progress(96, translate("windows_offline", "Writing the data still in memory to the drive…"))
         self._flush(progress)
-        progress(97, "Pulizia…")
+        progress(97, translate("windows_offline", "Cleaning up…"))
         progress(
             100,
-            "Installazione completata. Al primo avvio Windows prepara i dispositivi e "
-            "crea l'account: può richiedere qualche minuto e alcuni riavvii.",
+            translate(
+                "windows_offline",
+                "Installation complete. At the first start Windows sets up the devices and "
+                "creates the account: it can take a few minutes and a few restarts.",
+            ),
         )
         return 0
 
@@ -570,7 +664,11 @@ class WindowsOfflineBackend:
                 creationflags=proc.no_window_flags(),
             )
         except OSError as exc:
-            raise BackendError(f"Impossibile eseguire {argv[0]}: {exc}") from exc
+            raise BackendError(
+                translate("windows_offline", "Could not run {command}: {error}").format(
+                    command=argv[0], error=exc
+                )
+            ) from exc
         self._process = process
         lines: list[str] = []
         assert process.stdout is not None
@@ -584,9 +682,16 @@ class WindowsOfflineBackend:
         self._check_cancelled()
         output = "\n".join(lines).strip()
         if code != 0:
+            if output:
+                raise BackendError(
+                    translate(
+                        "windows_offline", "The command {command} failed (code {code}).\n{output}"
+                    ).format(command=argv[0], code=code, output=output[-2000:])
+                )
             raise BackendError(
-                f"Il comando {argv[0]} è fallito (codice {code})."
-                + (f"\n{output[-2000:]}" if output else "")
+                translate("windows_offline", "The command {command} failed (code {code}).").format(
+                    command=argv[0], code=code
+                )
             )
         return output
 
@@ -619,7 +724,12 @@ class WindowsOfflineBackend:
             step = value * APPLY_STEPS // _FULL
             if step != last_step:
                 last_step = step
-                progress(apply_progress(value), f"Copia di Windows sul disco: {value}%")
+                progress(
+                    apply_progress(value),
+                    translate("windows_offline", "Copying Windows to the drive: {percent}%").format(
+                        percent=value
+                    ),
+                )
 
         self._run_command(apply_image_command(image, index, target), on_line)
 
@@ -642,7 +752,11 @@ class WindowsOfflineBackend:
             # Ours to close, even if what follows fails.
             self._mounted_iso = iso_path
         if not letter.strip():
-            raise BackendError("La ISO è stata aperta ma Windows non le ha dato una lettera.")
+            raise BackendError(
+                translate(
+                    "windows_offline", "The ISO was opened but Windows did not give it a letter."
+                )
+            )
         return f"{letter.strip()}:\\"
 
     def _list_images(self, image: str) -> list[WimImage]:
@@ -663,9 +777,12 @@ class WindowsOfflineBackend:
             # Let through, but not in silence: silence is what #30 was about.
             progress(
                 None,
-                "Attenzione: DISM non ha indicato l'architettura dell'immagine. Il "
-                "programma la tratta come x64; se non lo è, Windows ignorerà il file di "
-                "risposte (niente account locale, dischi interni degli altri PC online).",
+                translate(
+                    "windows_offline",
+                    "Warning: DISM did not report the image's architecture. The program "
+                    "treats it as x64; if it is not, Windows will ignore the answer file "
+                    "(no local account, the internal disks of other PCs online).",
+                ),
             )
 
     def _image_details(self, image: str, index: int) -> str:
@@ -687,7 +804,11 @@ class WindowsOfflineBackend:
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(content)
         except OSError as exc:
-            raise BackendError(f"Impossibile scrivere {path}: {exc}") from exc
+            raise BackendError(
+                translate("windows_offline", "Could not write {path}: {error}").format(
+                    path=path, error=exc
+                )
+            ) from exc
 
     def _flush(self, progress: ProgressCallback) -> None:
         """Write what Windows still holds in memory to the drive.
@@ -701,8 +822,11 @@ class WindowsOfflineBackend:
         except BackendError as exc:
             progress(
                 None,
-                f"Attenzione: scrittura della cache non riuscita ({exc}). Prima di "
-                "scollegare il disco usa «Rimozione sicura dell'hardware».",
+                translate(
+                    "windows_offline",
+                    "Warning: writing the cache failed ({error}). Before unplugging the "
+                    'drive, use "Safely Remove Hardware".',
+                ).format(error=exc),
             )
 
     # ------------------------------------------------------------------
@@ -726,7 +850,11 @@ class WindowsOfflineBackend:
                     try:
                         self._powershell(f"Dismount-DiskImage -ImagePath '{quoted}' | Out-Null")
                     except BackendError as exc:
-                        report.append(f"Attenzione: la ISO è rimasta aperta: {exc}")
+                        report.append(
+                            translate(
+                                "windows_offline", "Warning: the ISO is still open: {error}"
+                            ).format(error=exc)
+                        )
             finally:
                 if self._workdir:
                     shutil.rmtree(self._workdir, ignore_errors=True)
@@ -744,13 +872,19 @@ class WindowsOfflineBackend:
         try:
             self._diskpart(remove_letters_script(self._letters))
         except BackendError as exc:
-            report.append(f"Attenzione: lettere di unità non rimosse: {exc}")
+            report.append(
+                translate("windows_offline", "Warning: drive letters not removed: {error}").format(
+                    error=exc
+                )
+            )
         # Every removal line is "noerr", so diskpart cannot say which one
         # failed: look instead.
         left = [letter for letter in self._letters if os.path.exists(f"{letter}:\\")]
         if left:
             report.append(
-                "Attenzione: restano assegnate le lettere "
-                + ", ".join(f"{letter}:" for letter in left)
-                + ". Spariranno scollegando il disco."
+                translate(
+                    "windows_offline",
+                    "Warning: the letters {letters} are still assigned. They will go away "
+                    "when the drive is unplugged.",
+                ).format(letters=", ".join(f"{letter}:" for letter in left))
             )

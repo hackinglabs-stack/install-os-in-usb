@@ -14,6 +14,7 @@ from install_os_in_usb.backends.base import (
     BackendError,
     UserSettings,
 )
+from install_os_in_usb.core import i18n
 
 NS = {"u": "urn:schemas-microsoft-com:unattend"}
 
@@ -416,3 +417,98 @@ def test_an_accepted_full_name_always_produces_parseable_xml(full_name):
     # An empty name falls back to the account name, so there is always exactly
     # one display name and it is never blank.
     assert shown == [full_name or settings.username]
+
+
+# ----------------------------------------------------------------------
+# The messages in English (v0.5, #18).  The refusals of the form are what
+# the user reads before anything is erased, so their Italian is pinned word
+# for word; the answer file is written for Windows, not for the user, and is
+# the same in every language.
+# ----------------------------------------------------------------------
+def refusal(settings: UserSettings) -> str:
+    with pytest.raises(BackendError) as refused:
+        unattend.validate_windows_settings(settings)
+    return str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "italian"),
+    [
+        (
+            {"password": ""},
+            "Scrivi una password: Windows non permette di accedere da rete o da remoto a "
+            "un account senza password.",
+        ),
+        (
+            {"username": "ma/rio"},
+            "Nome utente non valido per Windows: ma/rio (al massimo 20 caratteri, "
+            'senza " / \\ [ ] : ; | = , + * ? < > @).',
+        ),
+        (
+            {"hostname": "Mario"},
+            "Windows non accetta un account con lo stesso nome del computer: cambia il "
+            "nome del computer o il nome utente.",
+        ),
+        (
+            {"full_name": "Mario\vRossi"},
+            "Nome e cognome non validi: contengono un carattere invisibile che Windows "
+            "non riesce a leggere. Riscrivilo a mano invece di incollarlo.",
+        ),
+        (
+            {"timezone": "Europe/Roma"},
+            "Fuso orario non riconosciuto: 'Europe/Roma'. Forse intendevi Europe/Rome, "
+            "Europe/Riga, Europe/Sofia.",
+        ),
+        (
+            {"timezone": "Mars/Olympus"},
+            "Fuso orario non riconosciuto: 'Mars/Olympus'. Scrivilo nella forma "
+            "Continente/Città, come Europe/Rome o Asia/Kolkata.",
+        ),
+    ],
+)
+def test_the_italian_refusals_read_as_before(overrides, italian):
+    settings = valid_settings(locale="it_IT.UTF-8", timezone="Europe/Rome")
+    settings = UserSettings(**{**settings.__dict__, **overrides})
+    assert refusal(settings) == italian
+
+
+@pytest.mark.parametrize(
+    ("overrides", "english"),
+    [
+        (
+            {"password": ""},
+            "Enter a password: Windows does not allow signing in over the network or "
+            "remotely to an account without a password.",
+        ),
+        ({"username": "guest"}, "User name reserved by Windows: guest."),
+        (
+            {"locale": "C"},
+            "Language not valid for Windows: 'C'. Write it with the country, like "
+            "en_US.UTF-8 or en-US.",
+        ),
+        (
+            {"timezone": "Europe/Roma"},
+            "Time zone not recognised: 'Europe/Roma'. Did you mean Europe/Rome, "
+            "Europe/Riga, Europe/Sofia?",
+        ),
+    ],
+)
+def test_the_refusals_in_english(overrides, english):
+    i18n.install("en")
+    settings = valid_settings(locale="en_US.UTF-8", timezone="Europe/Rome")
+    settings = UserSettings(**{**settings.__dict__, **overrides})
+    assert refusal(settings) == english
+
+
+def test_the_answer_files_are_the_same_in_every_language():
+    files = {}
+    for language in ("it", "en"):
+        i18n.install(language)
+        files[language] = (
+            unattend.vm_answer_file(),
+            unattend.san_policy_answer_file(),
+            unattend.offline_answer_file(ACCOUNT),
+        )
+    assert files["it"] == files["en"]
+    # The descriptions of the portability commands are written into the file.
+    assert "Niente ibernazione né avvio rapido" in files["en"][0]
