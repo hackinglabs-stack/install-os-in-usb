@@ -35,6 +35,9 @@ Requires:       polkit
 Recommends:     swtpm
 Recommends:     swtpm-tools
 Recommends:     udisks2
+# Qt's own buttons (Yes, No, Cancel) in the interface language; without it
+# they stay in English.
+Recommends:     qt6-qttranslations
 
 %description
 Install OS in USB installs a complete operating system on an external USB

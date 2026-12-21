@@ -22,30 +22,32 @@ mechanism for widgets and another for engines.
   falls back to the English source.
 * **Which language** (:func:`choose_language`): the variable
   ``INSTALL_OS_IN_USB_LANGUAGE`` wins when it names one that is available.
-  Otherwise, while the messages are being moved to English (#18), the program
-  stays in Italian for everybody, as it has always been; once every message
-  has its Italian translation, :data:`FOLLOW_SYSTEM_LANGUAGE` turns on and the
-  machine's own language decides, with English for languages that have no
+  Otherwise the machine's own interface language decides
+  (:func:`system_languages`), with English for languages that have no
   catalog.
+* **Numbers** follow the language too: :func:`format_decimal` takes the
+  decimal separator from the catalog, so Italian writes ``15,9 GB``.
 
 Nothing here imports Qt or starts a program.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
-from collections.abc import Collection, Mapping
+import platform
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib import resources
 from xml.etree import ElementTree
 
 # The language the messages are written in, in the code.
 SOURCE_LANGUAGE = "en"
-# What everybody gets, unless they ask otherwise, until v0.5 is complete.
+# The catalog every build must carry; the self-test and the tests check it.
 DEFAULT_LANGUAGE = "it"
-# False until every message is in English with its Italian translation (#18):
-# a machine set to English would otherwise get half English, half Italian.
-FOLLOW_SYSTEM_LANGUAGE = False
+# Every message is in English with its Italian translation (v0.5, #18), so the
+# machine's language decides.  False would put everybody in DEFAULT_LANGUAGE.
+FOLLOW_SYSTEM_LANGUAGE = True
 # Set it to "en" or "it" to choose the language whatever the machine says.
 LANGUAGE_VARIABLE = "INSTALL_OS_IN_USB_LANGUAGE"
 
@@ -143,24 +145,82 @@ def language_of(name: str) -> str:
     return head
 
 
+# Where a POSIX system keeps the interface language, strongest first: the
+# order in which gettext reads them for messages.
+_POSIX_MESSAGE_VARIABLES = ("LC_ALL", "LC_MESSAGES", "LANG")
+
+
+def posix_languages(environ: Mapping[str, str]) -> tuple[str, ...]:
+    """The interface languages a Linux desktop asks for, preferred first.
+
+    As gettext reads them: the locale for messages is the first of
+    ``LC_ALL``, ``LC_MESSAGES`` and ``LANG`` that is set; when it is a real
+    language (not ``C`` or ``POSIX``), ``LANGUAGE`` may list preferences
+    before it, separated by colons (``LANGUAGE=fr:it``).
+    """
+    locale = next(
+        (environ[name] for name in _POSIX_MESSAGE_VARIABLES if environ.get(name, "").strip()),
+        "",
+    )
+    if not language_of(locale):
+        return ()
+    preferred = [part for part in environ.get("LANGUAGE", "").split(":") if part.strip()]
+    return (*preferred, locale)
+
+
+def _windows_ui_language() -> str:
+    """The display language of Windows for this user (``it-IT``), or ``""``.
+
+    The display language, not the regional format: English Windows with
+    Italian dates and currency should still get English.
+    """
+    import ctypes
+
+    with contextlib.suppress(AttributeError, OSError):
+        kernel32 = ctypes.windll.kernel32
+        language_id = kernel32.GetUserDefaultUILanguage()
+        buffer = ctypes.create_unicode_buffer(85)  # LOCALE_NAME_MAX_LENGTH
+        if kernel32.LCIDToLocaleName(language_id, buffer, len(buffer), 0):
+            return buffer.value
+    return ""
+
+
+def system_languages(
+    environ: Mapping[str, str] | None = None, system: str | None = None
+) -> tuple[str, ...]:
+    """The machine's interface languages, preferred first; empty when unknown."""
+    system = platform.system() if system is None else system
+    if system == "Windows":
+        language = _windows_ui_language()
+        return (language,) if language else ()
+    return posix_languages(os.environ if environ is None else environ)
+
+
 def choose_language(
     environ: Mapping[str, str],
-    system_locale: str,
+    system_locales: str | Sequence[str],
     available: Collection[str],
     follow_system: bool = FOLLOW_SYSTEM_LANGUAGE,
 ) -> str:
-    """The language to show: asked for, else the machine's, else the default.
+    """The language to show: asked for, else the machine's, else English.
 
     A request for a language that ships no catalog is ignored rather than
-    obeyed half-way.
+    obeyed half-way.  ``system_locales`` are the machine's languages,
+    preferred first; the first one with a catalog wins.  With
+    ``follow_system`` off everybody gets :data:`DEFAULT_LANGUAGE`.
     """
     requested = language_of(environ.get(LANGUAGE_VARIABLE, ""))
     if requested in available:
         return requested
     if not follow_system:
         return DEFAULT_LANGUAGE if DEFAULT_LANGUAGE in available else SOURCE_LANGUAGE
-    system = language_of(system_locale)
-    return system if system in available else SOURCE_LANGUAGE
+    if isinstance(system_locales, str):
+        system_locales = (system_locales,)
+    for locale in system_locales:
+        language = language_of(locale)
+        if language == SOURCE_LANGUAGE or language in available:
+            return language
+    return SOURCE_LANGUAGE
 
 
 def install(language: str | None = None) -> str:
@@ -173,14 +233,25 @@ def install(language: str | None = None) -> str:
     """
     available = available_languages()
     if language is None:
-        system_locale = ""
-        if FOLLOW_SYSTEM_LANGUAGE:
-            from install_os_in_usb.core import hostsettings
-
-            system_locale = hostsettings.locale_name()
-        language = choose_language(os.environ, system_locale, available)
+        machine = system_languages() if FOLLOW_SYSTEM_LANGUAGE else ()
+        language = choose_language(os.environ, machine, available)
     if language not in available:
         raise ValueError(f"no catalog for language {language!r}")
     _active.catalog = load_catalog(language)
     _active.language = language
     return language
+
+
+# ----------------------------------------------------------------------
+# Numbers
+# ----------------------------------------------------------------------
+def format_decimal(value: float, decimals: int = 1) -> str:
+    """``15.9`` as the interface language writes it: ``15.9`` or ``15,9``.
+
+    The decimal separator is a message of its own (context ``numbers``), so
+    a translator sets it in the catalog like any other text.
+    """
+    text = f"{value:.{decimals}f}"
+    # Translators: the decimal separator of your language, "." or ",".
+    separator = translate("numbers", ".")
+    return text.replace(".", separator) if separator != "." else text

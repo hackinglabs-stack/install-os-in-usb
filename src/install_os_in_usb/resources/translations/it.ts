@@ -32,9 +32,9 @@
     </message>
     <message>
         <source>⚠  BETA VERSION {version} — software under development and testing.
-Nobody has started a PC from a USB stick made by this program yet: use only drives and data you can afford to lose, and keep a backup.</source>
+So far only one drive made by this program (in virtual machine mode) has been tried on a real PC: use only drives and data you can afford to lose, and keep a backup.</source>
         <translation>⚠  VERSIONE BETA {version} — software in sviluppo e in prova.
-Nessuno ha ancora avviato su un PC una chiavetta prodotta da questo programma: usa solo dischi e dati che puoi permetterti di perdere, e tieni una copia di sicurezza.</translation>
+Finora solo un disco prodotto da questo programma (in modalità macchina virtuale) è stato provato su un PC vero: usa solo dischi e dati che puoi permetterti di perdere, e tieni una copia di sicurezza.</translation>
     </message>
     <message>
         <source>ISO file:</source>
@@ -199,6 +199,10 @@ Nessuno ha ancora avviato su un PC una chiavetta prodotta da questo programma: u
     <message>
         <source>No USB drive found. Plug in the drive and press &quot;Refresh&quot;.</source>
         <translation>Nessun disco USB rilevato. Collega il disco e premi «Aggiorna».</translation>
+    </message>
+    <message>
+        <source>1 USB drive found.</source>
+        <translation>Rilevato 1 disco USB.</translation>
     </message>
     <message>
         <source>USB drives found: {count}.</source>
@@ -692,6 +696,13 @@ Vuoi interrompere e uscire?</translation>
     <message>
         <source>Warning: work folder {path} not removed because at least one mount point is still active.</source>
         <translation>Attenzione: cartella di lavoro {path} non rimossa perché almeno un punto di mount è ancora attivo.</translation>
+    </message>
+</context>
+<context>
+    <name>numbers</name>
+    <message>
+        <source>.</source>
+        <translation>,</translation>
     </message>
 </context>
 <context>

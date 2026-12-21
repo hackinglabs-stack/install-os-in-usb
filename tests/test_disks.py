@@ -473,3 +473,12 @@ def test_a_drive_without_a_model_is_unknown_in_english(monkeypatch):
     )
     (disk,) = disks.list_removable_disks()
     assert disk.model == "Unknown"
+
+
+@pytest.mark.parametrize(
+    ("language", "size", "text"),
+    [("it", 15_900_000_000, "15,9"), ("en", 15_900_000_000, "15.9"), ("en", 32_000_000_000, "32")],
+)
+def test_sizes_are_written_the_way_the_language_writes_numbers(language, size, text):
+    i18n.install(language)
+    assert disks.format_gb(size) == text

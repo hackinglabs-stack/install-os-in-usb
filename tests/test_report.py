@@ -30,7 +30,7 @@ def make_report(**overrides) -> str:
     options.update(overrides)
     options["requirements"] = tuple(options["requirements"])
     return report.build_report(
-        "Rilevati 1 dischi USB.\nAvvio…\n", report.ReportContext(**options)
+        "Rilevato 1 disco USB.\nAvvio…\n", report.ReportContext(**options)
     )
 
 
@@ -50,7 +50,7 @@ def test_the_log_follows_the_header():
     text = make_report()
     header, log = text.split("=" * 60, 1)
     assert "Versione" in header
-    assert log.strip() == "Rilevati 1 dischi USB.\nAvvio…"
+    assert log.strip() == "Rilevato 1 disco USB.\nAvvio…"
 
 
 def test_the_home_directory_is_not_written():

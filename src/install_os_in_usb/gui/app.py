@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLibraryInfo, Qt, QTranslator
 from PySide6.QtGui import QCloseEvent, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -42,8 +42,8 @@ from install_os_in_usb.backends.base import (
     InstallRequest,
     UserSettings,
 )
-from install_os_in_usb.core import disks, hostsettings, privileges, report
-from install_os_in_usb.core.i18n import translate
+from install_os_in_usb.core import disks, hostsettings, i18n, privileges, report
+from install_os_in_usb.core.i18n import format_decimal, translate
 from install_os_in_usb.gui.worker import InstallWorker
 
 
@@ -116,8 +116,9 @@ class MainWindow(QMainWindow):
             translate(
                 "MainWindow",
                 "\u26a0  BETA VERSION {version} — software under development and testing.\n"
-                "Nobody has started a PC from a USB stick made by this program yet: "
-                "use only drives and data you can afford to lose, and keep a backup.",
+                "So far only one drive made by this program (in virtual machine mode) "
+                "has been tried on a real PC: use only drives and data you can afford "
+                "to lose, and keep a backup.",
             ).format(version=__version__)
         )
         banner.setWordWrap(True)
@@ -452,9 +453,15 @@ class MainWindow(QMainWindow):
             return
         for d in found:
             # Device, model and size: no words to translate.
-            self.disk_combo.addItem(f"{d.device}  —  {d.model}  ({d.size_gb:.1f} GB)", d)
-        # Written so that one drive reads as well as several in English.
-        self._log(translate("MainWindow", "USB drives found: {count}.").format(count=len(found)))
+            size = format_decimal(d.size_gb, 1)
+            self.disk_combo.addItem(f"{d.device}  —  {d.model}  ({size} GB)", d)
+        # One drive is a sentence of its own: "Rilevati 1 dischi" is not Italian.
+        if len(found) == 1:
+            self._log(translate("MainWindow", "1 USB drive found."))
+        else:
+            self._log(
+                translate("MainWindow", "USB drives found: {count}.").format(count=len(found))
+            )
 
     def _show_requirements(self) -> None:
         mode = InstallMode(self.mode_combo.currentData())
@@ -492,7 +499,11 @@ class MainWindow(QMainWindow):
             requirements=tuple(registry.check_requirements(mode)),
             iso_path=self.iso_edit.text().strip(),
             # Device, model and size: no words to translate.
-            device=f"{disk.device} ({disk.model}, {disk.size_gb:.1f} GB)" if disk else "",
+            device=(
+                f"{disk.device} ({disk.model}, {format_decimal(disk.size_gb, 1)} GB)"
+                if disk
+                else ""
+            ),
             qemu=report.qemu_version(vm.qemu_binary()),
         )
         return report.build_report(self.log.toPlainText(), context)
@@ -541,7 +552,10 @@ class MainWindow(QMainWindow):
                 "and all its data will be lost.\n\n"
                 "Type {word} to continue:",
             ).format(
-                device=disk.device, model=disk.model, size=f"{disk.size_gb:.1f}", word=word
+                device=disk.device,
+                model=disk.model,
+                size=format_decimal(disk.size_gb, 1),
+                word=word,
             ),
         )
         return ok and text.strip().upper() == word.strip().upper()
@@ -668,9 +682,30 @@ def configure_application(app: QApplication) -> None:
     app.setWindowIcon(application_icon())
 
 
+def install_qt_translations(app: QApplication, language: str | None = None) -> bool:
+    """Put Qt's own texts (Yes, No, Cancel, OK...) in the interface language.
+
+    The program's messages come from its own catalog; the standard buttons
+    of message boxes and dialogs are Qt's, translated by the ``qtbase``
+    catalog that ships with Qt.  English needs none.  A missing catalog is
+    not an error: those few buttons then stay in English.  Returns whether a
+    catalog was loaded.
+    """
+    language = i18n.current_language() if language is None else language
+    if language == i18n.SOURCE_LANGUAGE:
+        return False
+    translator = QTranslator(app)
+    folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if not translator.load(f"qtbase_{language}", folder):
+        return False
+    app.installTranslator(translator)
+    return True
+
+
 def run(argv: list[str]) -> int:
     app = QApplication(argv)
     configure_application(app)
+    install_qt_translations(app)
     win = MainWindow()
     win.show()
     return app.exec()

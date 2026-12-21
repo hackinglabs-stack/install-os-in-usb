@@ -18,10 +18,9 @@ class InstallMode(StrEnum):
 class BackendError(RuntimeError):
     """Raised when a backend cannot carry out the installation.
 
-    The message is shown to the user.  New messages are written in English
-    through :func:`install_os_in_usb.core.i18n.translate`, with their Italian
-    translation in ``resources/translations/it.ts``; the older ones are still
-    written in Italian until they are moved over (#18).
+    The message is shown to the user, so it is written in English through
+    :func:`install_os_in_usb.core.i18n.translate`, with its translations in
+    ``resources/translations/<lang>.ts``.
     """
 
 

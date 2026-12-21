@@ -29,6 +29,7 @@ depends=(
 optdepends=(
   'swtpm: emulated TPM 2.0 for Windows 11 in virtual machine mode'
   'udisks2: check the boot files of the drive after virtual machine mode'
+  "qt6-translations: Qt's own buttons (Yes, No, Cancel) in the interface language"
 )
 install=install-os-in-usb.install
 # The staged files are final: nothing to strip, no debug package.

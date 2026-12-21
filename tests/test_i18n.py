@@ -115,9 +115,14 @@ def test_the_variable_chooses_the_language(monkeypatch):
     assert i18n.install() == "it"
 
 
-def test_with_nothing_asked_the_program_stays_in_italian(monkeypatch):
+@pytest.mark.parametrize(
+    ("machine", "language"),
+    [(("it_IT.UTF-8",), "it"), (("en_US.UTF-8",), "en"), (("fr_FR.UTF-8",), "en"), ((), "en")],
+)
+def test_with_nothing_asked_the_machine_decides(monkeypatch, machine, language):
     monkeypatch.delenv(i18n.LANGUAGE_VARIABLE, raising=False)
-    assert i18n.install() == "it"
+    monkeypatch.setattr(i18n, "system_languages", lambda: machine)
+    assert i18n.install() == language
 
 
 # ----------------------------------------------------------------------
@@ -158,9 +163,50 @@ def test_a_request_for_a_language_without_catalog_is_ignored():
     assert i18n.choose_language(environ, "it_IT.UTF-8", AVAILABLE, follow_system=True) == "it"
 
 
-def test_until_v05_the_machine_language_is_not_followed():
-    assert i18n.FOLLOW_SYSTEM_LANGUAGE is False
+def test_since_v05_the_machine_language_is_followed():
+    assert i18n.FOLLOW_SYSTEM_LANGUAGE is True
+    # Switched off, everybody would get the default language.
     assert i18n.choose_language({}, "en_US.UTF-8", AVAILABLE, follow_system=False) == "it"
+
+
+def test_the_first_machine_language_with_a_catalog_wins():
+    machine = ("fr_FR", "it_IT.UTF-8", "en_US.UTF-8")
+    assert i18n.choose_language({}, machine, AVAILABLE, follow_system=True) == "it"
+    assert i18n.choose_language({}, ("en_GB", *machine), AVAILABLE, follow_system=True) == "en"
+
+
+@pytest.mark.parametrize(
+    ("environ", "languages"),
+    [
+        ({"LANG": "it_IT.UTF-8"}, ("it_IT.UTF-8",)),
+        ({"LANG": "en_US.UTF-8", "LC_MESSAGES": "it_IT.UTF-8"}, ("it_IT.UTF-8",)),
+        ({"LANG": "it_IT.UTF-8", "LC_ALL": "de_DE.UTF-8"}, ("de_DE.UTF-8",)),
+        # LANGUAGE lists preferences before the locale for messages...
+        ({"LANG": "en_US.UTF-8", "LANGUAGE": "fr:it"}, ("fr", "it", "en_US.UTF-8")),
+        # ...but gettext ignores it when that locale is C.
+        ({"LANG": "C.UTF-8", "LANGUAGE": "it"}, ()),
+        ({"LC_ALL": "", "LANG": "pt_BR.UTF-8"}, ("pt_BR.UTF-8",)),
+        ({}, ()),
+    ],
+)
+def test_the_languages_of_a_linux_desktop(environ, languages):
+    assert i18n.system_languages(environ, "Linux") == languages
+
+
+def test_on_windows_the_display_language_is_asked(monkeypatch):
+    monkeypatch.setattr(i18n, "_windows_ui_language", lambda: "en-US")
+    assert i18n.system_languages({"LANG": "it_IT.UTF-8"}, "Windows") == ("en-US",)
+    monkeypatch.setattr(i18n, "_windows_ui_language", lambda: "")
+    assert i18n.system_languages({}, "Windows") == ()
+
+
+@pytest.mark.parametrize(
+    ("language", "one", "two"), [("it", "15,9", "2,25"), ("en", "15.9", "2.25")]
+)
+def test_numbers_follow_the_language(language, one, two):
+    i18n.install(language)
+    assert i18n.format_decimal(15.9) == one
+    assert i18n.format_decimal(2.25, 2) == two
 
 
 @pytest.mark.parametrize(
@@ -187,7 +233,7 @@ def translate_calls() -> list[tuple[str, int, ast.Call]]:
                 continue
             func = node.func
             name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
-            if name == "translate" and path.name != "i18n.py":
+            if name == "translate":
                 calls.append((path.relative_to(PACKAGE).as_posix(), node.lineno, node))
     return calls
 

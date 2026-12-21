@@ -609,7 +609,7 @@ def test_the_erase_confirmation_in_italian_word_for_word(window, monkeypatch):
     assert asked == [
         (
             "Conferma cancellazione",
-            "Il disco /dev/sdz (Test Drive, 64.0 GB) verrà cancellato completamente e tutti "
+            "Il disco /dev/sdz (Test Drive, 64,0 GB) verrà cancellato completamente e tutti "
             "i dati andranno persi.\n\nScrivi CANCELLA per continuare:",
         )
     ]
@@ -748,7 +748,7 @@ def test_the_window_is_in_english_when_english_is_chosen(english_window):
     assert win.mode_combo.itemText(0) == "Virtual machine (any ISO)"
     assert win.user_box.title() == "Settings for the installed system"
     assert win.advanced_box.title() == "Advanced options"
-    assert "USB drives found: 1." in win.log.toPlainText()
+    assert "1 USB drive found." in win.log.toPlainText()
 
 
 def test_an_english_window_has_no_italian_left(english_window):
@@ -768,3 +768,26 @@ def test_an_english_window_has_no_italian_left(english_window):
     words = " ".join(texts).lower()
     for italian in ("disco", "modalità", "registro", "nome", "avvia", "macchina", "senza"):
         assert italian not in words, italian
+
+
+def test_qt_own_buttons_follow_the_interface_language(qapp):
+    # Yes, No, Cancel... are Qt's texts, translated by the qtbase catalog.
+    assert gui_app.install_qt_translations(qapp, "en") is False
+    loaded = gui_app.install_qt_translations(qapp, "it")
+    try:
+        from PySide6.QtWidgets import QDialogButtonBox
+
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        expected = "Annulla" if loaded else "Cancel"
+        cancel = box.button(QDialogButtonBox.StandardButton.Cancel)
+        assert cancel.text().replace("&", "") == expected
+    finally:
+        from PySide6.QtCore import QTranslator
+
+        for translator in qapp.findChildren(QTranslator):
+            qapp.removeTranslator(translator)
+            translator.deleteLater()
+
+
+def test_a_missing_qt_catalog_is_not_an_error(qapp):
+    assert gui_app.install_qt_translations(qapp, "xx") is False

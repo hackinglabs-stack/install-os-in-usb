@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from install_os_in_usb.backends.base import BackendError, DiskIdentity, InstallMode
 from install_os_in_usb.core import proc
-from install_os_in_usb.core.i18n import translate
+from install_os_in_usb.core.i18n import format_decimal, translate
 
 GB = 1_000_000_000
 
@@ -295,13 +295,15 @@ def disks_holding(path: str) -> set[str]:
 # Checks
 # ----------------------------------------------------------------------
 def format_gb(size_bytes: int) -> str:
-    """``32000000000`` -> ``"32"``, ``15900000000`` -> ``"15,9"``.
+    """``32000000000`` -> ``"32"``, ``15900000000`` -> ``"15,9"`` (``"15.9"`` in English).
 
-    Decimal gigabytes, like the drive's label and the list in the window.
+    Decimal gigabytes, like the drive's label and the list in the window,
+    rounded down: a drive is never said to be bigger than it is.
     """
     value = math.floor(size_bytes / GB * 10) / 10
-    text = f"{value:.1f}".rstrip("0").rstrip(".")
-    return text.replace(".", ",")
+    if value == int(value):
+        return str(int(value))
+    return format_decimal(value, 1)
 
 
 def _floor_gb(mode: InstallMode) -> int:
