@@ -77,6 +77,9 @@ class MainWindow(QMainWindow):
         )
         self.resize(760, 620)
         self._worker: InstallWorker | None = None
+        # The ISO whose VM-mode note is already in the log, so switching
+        # modes back and forth does not repeat it.
+        self._noted_iso = ""
 
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -424,6 +427,24 @@ class MainWindow(QMainWindow):
                 registry.backend_for(mode)
             except BackendError as exc:
                 self._log(str(exc))
+        self._log_iso_note()
+
+    def _log_iso_note(self) -> None:
+        """Say what VM mode cannot promise about the chosen ISO, before anything starts.
+
+        A Linux system installed in the virtual machine is set up for its
+        hardware (#55), and the place to learn that is here, while another
+        mode can still be chosen, not after the drive was erased.
+        """
+        if InstallMode(self.mode_combo.currentData()) is not InstallMode.VM:
+            return
+        iso = self.iso_edit.text().strip()
+        if not iso or iso == self._noted_iso or not os.path.isfile(iso):
+            return
+        note = vm.linux_portability_note(iso)
+        if note:
+            self._noted_iso = iso
+            self._log(note)
 
     def _on_show_password(self, shown: bool) -> None:
         self.password_edit.setEchoMode(
@@ -440,6 +461,7 @@ class MainWindow(QMainWindow):
         if path:
             self.iso_edit.setText(path)
             self._log(translate("MainWindow", "Selected ISO: {path}").format(path=path))
+            self._log_iso_note()
 
     def _refresh_disks(self) -> None:
         self.disk_combo.clear()

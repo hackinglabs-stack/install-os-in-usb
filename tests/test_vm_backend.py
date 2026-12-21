@@ -968,6 +968,79 @@ def test_the_log_says_when_no_answer_file_was_attached(patched_vm, monkeypatch, 
     assert "BitLocker" in said[0] and "TPM emulato" in said[0]
 
 
+# ----------------------------------------------------------------------
+# A Linux system installed in the VM is set up for the VM's hardware (#55)
+# ----------------------------------------------------------------------
+OFFLINE_HINT = "modalità offline Debian/Ubuntu"
+FIRMWARE_HINT = "linux-firmware"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"casper/filesystem.squashfs": b"x", "casper/vmlinuz": b"x"},  # Ubuntu
+        {"live/filesystem.squashfs": b"x", "live/vmlinuz": b"x"},  # Debian live
+    ],
+)
+def test_a_debian_or_ubuntu_live_iso_points_at_offline_mode(tmp_path, files):
+    note = vm.linux_portability_note(build_iso(tmp_path / "live.iso", files))
+    assert OFFLINE_HINT in note
+    assert "Wi-Fi" in note
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"LiveOS/squashfs.img": b"x", "images/pxeboot/vmlinuz": b"x"},  # Fedora
+        {"arch/boot/x86_64/vmlinuz_linux": b"x", "arch/x86_64/airootfs.sfs": b"x"},  # Arch
+    ],
+)
+def test_another_linux_live_iso_says_how_to_get_the_firmware(tmp_path, files):
+    note = vm.linux_portability_note(build_iso(tmp_path / "other.iso", files))
+    assert FIRMWARE_HINT in note
+    # Offline mode cannot install these, so it is not suggested.
+    assert OFFLINE_HINT not in note
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"bootmgr": b"x", "sources/install.wim": b"x"},  # Windows
+        {"README.TXT": b"x"},  # anything this program does not recognise
+    ],
+)
+def test_no_note_for_an_iso_that_is_not_a_recognised_linux(tmp_path, files):
+    assert vm.linux_portability_note(build_iso(tmp_path / "x.iso", files)) == ""
+
+
+def test_no_note_for_a_file_that_is_not_an_iso(tmp_path):
+    not_iso = tmp_path / "x.iso"
+    not_iso.write_bytes(b"\x00" * 4096)
+    assert vm.linux_portability_note(str(not_iso)) == ""
+    assert vm.linux_portability_note(str(tmp_path / "missing.iso")) == ""
+
+
+def test_the_note_is_in_english_when_the_interface_is(tmp_path):
+    iso = build_iso(tmp_path / "live.iso", {"casper/filesystem.squashfs": b"x"})
+    i18n.install("en")
+    try:
+        assert "offline Debian/Ubuntu mode" in vm.linux_portability_note(iso)
+    finally:
+        i18n.install("it")
+
+
+def test_a_linux_run_says_the_note_instead_of_the_bitlocker_paragraph(
+    patched_vm, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(vm, "looks_like_windows_iso", REAL_WINDOWS_DETECTION)
+    iso = build_iso(tmp_path / "ubuntu.iso", {"casper/filesystem.squashfs": b"x"})
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **k: FakeProcess())
+    messages: list[str] = []
+    patched_vm.run(make_request(iso), lambda p, m: messages.append(m))
+    assert sum(OFFLINE_HINT in m for m in messages) == 1
+    assert not any("BitLocker" in m for m in messages)
+
+
 def test_a_linux_iso_runs_without_the_answer_file(patched_vm, monkeypatch, fake_iso):
     commands: list[list[str]] = []
     monkeypatch.setattr(

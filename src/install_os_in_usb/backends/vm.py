@@ -112,6 +112,12 @@ _WINDOWS_LABEL_RE = re.compile(r"(X64|X86|A64|ARM64)FREV?_|^ESD-ISO$|^CCCOMA_|^C
 _OTHER_ARCHITECTURE_LABEL_RE = re.compile(r"(X86|A64|ARM64)FREV?_")
 # Files only a Windows installation medium has.
 _WINDOWS_FILES = ("sources/install.wim", "sources/install.esd", "sources/boot.wim", "bootmgr")
+# Files that give away the live ISO of a Linux distribution offline
+# Debian/Ubuntu mode cannot install: Fedora and its family (LiveOS), Arch.
+# Debian and Ubuntu are recognised by their squashfs, as offline mode does.
+# Only names made of plain ISO9660 characters: the reader sees no Rock Ridge,
+# and a "-" may have become "_" in the plain tree.
+_OTHER_LINUX_LIVE_FILES = ("liveos/squashfs.img", "arch/x86_64/airootfs.sfs")
 # Where the ISO9660 primary volume descriptor keeps the volume label.
 _PVD_OFFSET = 16 * 2048
 _LABEL_SLICE = slice(40, 72)
@@ -282,6 +288,52 @@ def looks_like_windows_iso(iso_path: str) -> bool:
     except BackendError:
         return False
     return any(name in names for name in _WINDOWS_FILES)
+
+
+def linux_portability_note(iso_path: str) -> str:
+    """What VM mode cannot promise about a Linux ISO on other PCs, or ``""``.
+
+    The installer runs inside the virtual machine and sees only its hardware,
+    so a distribution that installs firmware for the devices it detects -
+    Debian does, for Wi-Fi and many network cards - leaves out what the PCs
+    the drive will actually run on need (#55: the first drive this program
+    made started on a notebook with neither ethernet nor Wi-Fi).  Nothing in
+    VM mode can fix that afterwards; the user can only be told, before
+    carrying the drive away, and pointed at the mode that is built for it
+    when there is one.
+
+    Only file names are read, as :func:`looks_like_windows_iso` does.  An ISO
+    that is not recognised gets no note: saying nothing beats a warning about
+    hardware to someone installing Windows or a system this does not know.
+    """
+    from install_os_in_usb.backends.linux_offline import find_squashfs, iso_names
+
+    try:
+        names = iso_names(iso_path)
+    except BackendError:
+        return ""
+    if find_squashfs(names):
+        return translate(
+            "vm",
+            "This is a Debian/Ubuntu live ISO. Installed in the virtual machine, the "
+            "system is set up for the virtual machine's hardware: on another PC it may "
+            "start without a network (Wi-Fi especially), because the firmware some cards "
+            "need is installed only when the installer sees them. For a drive to carry "
+            "between PCs, offline Debian/Ubuntu mode is the better choice: it copies the "
+            "live system, with the same drivers and firmware the live ISO uses on any PC "
+            "it starts on, and builds its start-up files for any PC rather than for one.",
+        )
+    if any(name in names for name in _OTHER_LINUX_LIVE_FILES):
+        return translate(
+            "vm",
+            "This looks like a Linux live ISO. Installed in the virtual machine, the "
+            "system is set up for the virtual machine's hardware: on another PC it may "
+            "start without a network (Wi-Fi especially), because the firmware some cards "
+            "need may be installed only when the installer sees them. If that happens, "
+            "connect that PC to the internet through a phone shared over USB and install "
+            "the distribution's firmware package (often called linux-firmware).",
+        )
+    return ""
 
 
 def closing_message(check: esp.BootCheck) -> str:
@@ -672,6 +724,12 @@ class VmBackend:
     def _prepare_answers(self, request: InstallRequest, progress: ProgressCallback) -> str | None:
         """Write the answer-file stick for a Windows ISO; ``None`` for any other."""
         if not looks_like_windows_iso(request.iso_path):
+            # A recognised Linux ISO gets what matters for it instead of a
+            # paragraph about BitLocker.
+            note = linux_portability_note(request.iso_path)
+            if note:
+                progress(None, note)
+                return None
             # Said out loud: an unrecognised Windows image is installed
             # without the file, and nothing else would ever show it.
             progress(

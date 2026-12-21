@@ -54,6 +54,17 @@ Planned work is tracked in the
 
 ### Changed
 
+- **VM mode says, before anything is erased, what it cannot promise about a Linux
+  ISO** ([#55](https://github.com/hackinglabs-stack/install-os-in-usb/issues/55)).
+  A system installed inside the virtual machine is set up for the virtual machine's
+  hardware, and on the first real PC it was tried on it had no network. Choosing a
+  Debian/Ubuntu live ISO in VM mode now writes a note in the log, before the erase
+  confirmation, that the drive may lack network firmware on other PCs and that
+  offline Debian/Ubuntu mode is built for a drive that moves between PCs; other
+  Linux live ISOs (Fedora, Arch) get the same warning with how to install the
+  firmware afterwards. The run log carries the note too, instead of the paragraph
+  about BitLocker meant for Windows images it did not recognise. The ISO is
+  recognised from its file names only, the way offline mode already reads it.
 - **Sizes are written the way the language writes numbers.** The drive list and the
   erase confirmation showed `64.0 GB` while every other Italian message wrote
   `15,9 GB`; both now follow the interface language.

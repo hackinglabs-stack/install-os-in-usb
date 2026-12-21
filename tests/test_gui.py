@@ -810,3 +810,51 @@ def test_qt_catalogs_are_also_looked_for_next_to_pyside6(qapp, monkeypatch, tmp_
         for translator in qapp.findChildren(QTranslator):
             qapp.removeTranslator(translator)
             translator.deleteLater()
+
+
+# ----------------------------------------------------------------------
+# What VM mode cannot promise about a Linux ISO is said before starting (#55)
+# ----------------------------------------------------------------------
+def _ubuntu_iso(tmp_path) -> str:
+    from isoimage import build_iso
+
+    return build_iso(tmp_path / "ubuntu.iso", {"casper/filesystem.squashfs": b"x"})
+
+
+def _choose(window, monkeypatch, path: str) -> None:
+    monkeypatch.setattr(
+        gui_app.QFileDialog, "getOpenFileName", lambda *a, **k: (path, "")
+    )
+    window._choose_iso()
+
+
+def test_choosing_a_linux_iso_in_vm_mode_says_what_vm_mode_cannot_promise(
+    window, monkeypatch, tmp_path
+):
+    _choose(window, monkeypatch, _ubuntu_iso(tmp_path))
+    assert "modalità offline Debian/Ubuntu" in window.log.toPlainText()
+
+
+def test_the_note_is_said_once_however_often_the_mode_changes(window, monkeypatch, tmp_path):
+    _choose(window, monkeypatch, _ubuntu_iso(tmp_path))
+    for mode in (InstallMode.LINUX_OFFLINE, InstallMode.VM, InstallMode.LINUX_OFFLINE):
+        window.mode_combo.setCurrentIndex(window.mode_combo.findData(mode.value))
+    window.mode_combo.setCurrentIndex(window.mode_combo.findData(InstallMode.VM.value))
+    assert window.log.toPlainText().count("adattato all'hardware della macchina virtuale") == 1
+
+
+def test_no_note_while_an_offline_mode_is_selected(window, monkeypatch, tmp_path):
+    window.mode_combo.setCurrentIndex(
+        window.mode_combo.findData(InstallMode.LINUX_OFFLINE.value)
+    )
+    _choose(window, monkeypatch, _ubuntu_iso(tmp_path))
+    assert "adattato all'hardware della macchina virtuale" not in window.log.toPlainText()
+    # Back to VM mode, the note comes then.
+    window.mode_combo.setCurrentIndex(window.mode_combo.findData(InstallMode.VM.value))
+    assert "adattato all'hardware della macchina virtuale" in window.log.toPlainText()
+
+
+def test_no_note_for_an_iso_that_is_not_linux(window, monkeypatch, fake_iso):
+    _choose(window, monkeypatch, fake_iso)
+    assert "ISO selezionata" in window.log.toPlainText()
+    assert "adattato all'hardware della macchina virtuale" not in window.log.toPlainText()

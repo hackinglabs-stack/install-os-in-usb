@@ -990,6 +990,14 @@ Vuoi interrompere e uscire?</translation>
 <context>
     <name>vm</name>
     <message>
+        <source>This is a Debian/Ubuntu live ISO. Installed in the virtual machine, the system is set up for the virtual machine&apos;s hardware: on another PC it may start without a network (Wi-Fi especially), because the firmware some cards need is installed only when the installer sees them. For a drive to carry between PCs, offline Debian/Ubuntu mode is the better choice: it copies the live system, with the same drivers and firmware the live ISO uses on any PC it starts on, and builds its start-up files for any PC rather than for one.</source>
+        <translation>Questa è una ISO live Debian/Ubuntu. Installato nella macchina virtuale, il sistema viene adattato all&apos;hardware della macchina virtuale: su un altro PC potrebbe partire senza rete (soprattutto senza Wi-Fi), perché il firmware che serve ad alcune schede viene installato solo se l&apos;installazione le vede. Per un disco da portare da un PC all&apos;altro è meglio la modalità offline Debian/Ubuntu: copia il sistema live, con gli stessi driver e firmware che la ISO live usa su qualunque PC su cui parte, e prepara i file di avvio per qualunque PC invece che per uno solo.</translation>
+    </message>
+    <message>
+        <source>This looks like a Linux live ISO. Installed in the virtual machine, the system is set up for the virtual machine&apos;s hardware: on another PC it may start without a network (Wi-Fi especially), because the firmware some cards need may be installed only when the installer sees them. If that happens, connect that PC to the internet through a phone shared over USB and install the distribution&apos;s firmware package (often called linux-firmware).</source>
+        <translation>Questa sembra una ISO live Linux. Installato nella macchina virtuale, il sistema viene adattato all&apos;hardware della macchina virtuale: su un altro PC potrebbe partire senza rete (soprattutto senza Wi-Fi), perché il firmware che serve ad alcune schede potrebbe essere installato solo se l&apos;installazione le vede. Se succede, collega quel PC a internet con un telefono condiviso via USB e installa il pacchetto del firmware della distribuzione (spesso si chiama linux-firmware).</translation>
+    </message>
+    <message>
         <source>Virtual machine closed. The drive holds a system that starts from the standard UEFI path: if the installation reached the end, the drive is ready.</source>
         <translation>Macchina virtuale chiusa. Sul disco c&apos;è un sistema che si avvia dal percorso UEFI standard: se l&apos;installazione è arrivata in fondo, il disco è pronto.</translation>
     </message>

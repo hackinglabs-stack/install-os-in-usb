@@ -252,7 +252,8 @@ tests/                 # automated tests
 installer only ever sees the virtual machine: a virtio network card and a SATA disk.
 On the real PC some devices, the network especially, may need drivers or firmware
 installed afterwards ([#55](https://github.com/hackinglabs-stack/install-os-in-usb/issues/55)). For Debian and Ubuntu, the offline mode is the
-one built for a drive that moves between PCs.
+one built for a drive that moves between PCs. The window reminds you of this in its
+log when you choose a Linux live ISO in VM mode, before anything is erased.
 
 **Windows 11 ISOs** need a TPM 2.0 **and Secure Boot**. When `swtpm` is installed
 (Debian/Ubuntu: `sudo apt install swtpm`) the virtual machine provides an emulated

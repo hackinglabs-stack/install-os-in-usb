@@ -259,7 +259,8 @@ tests/                 # test automatici
 l'installatore vede soltanto quella: una scheda di rete virtio e un disco SATA. Sul
 PC vero alcuni dispositivi, soprattutto la rete, potrebbero aver bisogno di driver o
 firmware da installare dopo ([#55](https://github.com/hackinglabs-stack/install-os-in-usb/issues/55)). Per Debian e Ubuntu, la modalità offline
-è quella pensata per un disco che passa da un PC all'altro.
+è quella pensata per un disco che passa da un PC all'altro. La finestra lo ricorda nel
+registro quando scegli una ISO live Linux in modalità VM, prima di cancellare qualcosa.
 
 **Con le ISO di Windows 11** servono un TPM 2.0 **e Secure Boot**. Se `swtpm` è
 installato (Debian/Ubuntu: `sudo apt install swtpm`) la macchina virtuale fornisce
