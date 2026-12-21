@@ -29,9 +29,8 @@ Planned work is tracked in the
   everything VM mode says (its requirements, refusals, progress, the Windows answer
   file notes and the closing line that tells whether the drive is ready), whose
   Italian was compared byte for byte with the old text in every path; the rest
-  follow a file at a time, and CONTRIBUTING explains how. Tests make sure every message has its Italian translation with the same
-  placeholders, and
-  `--self-test` that every package carries the catalog.
+  follow a file at a time, and CONTRIBUTING explains how. Tests make sure every
+  message has its Italian translation with the same placeholders, and `--self-test` that every package carries the catalog.
 - **The saved log's header speaks through the catalog**
   ([#67](https://github.com/hackinglabs-stack/install-os-in-usb/issues/67)). The
   header of the file saved with **Salva registro**, the one people attach to bug
@@ -41,6 +40,17 @@ Planned work is tracked in the
   Italian does with `(nessuna)` and `(nessuno)`. The Italian file is unchanged byte
   for byte, by [@Pietro00x](https://github.com/Pietro00x) in
   [#70](https://github.com/hackinglabs-stack/install-os-in-usb/pull/70).
+- **The self-test speaks through the catalog**
+  ([#68](https://github.com/hackinglabs-stack/install-os-in-usb/issues/68)). The
+  `--self-test` lines, its three failure messages and the "this mode is not
+  available yet" fallback in the backend registry now go through
+  `core.i18n.translate()`, with English source text and the Italian in `it.ts`.
+  With no language asked the output reads as before, except the count of
+  translated messages, which grows because the ten moved messages are new entries;
+  `INSTALL_OS_IN_USB_LANGUAGE=en` prints the English. A test
+  covers the messages that run before the catalog is known, where the English
+  source text is what the user sees, by [@h55n](https://github.com/h55n) in
+  [#69](https://github.com/hackinglabs-stack/install-os-in-usb/pull/69).
 
 ### Fixed
 
