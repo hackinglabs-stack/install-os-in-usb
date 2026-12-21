@@ -135,6 +135,265 @@
     </message>
 </context>
 <context>
+    <name>linux_offline</name>
+    <message>
+        <source>Multi-extent file not supported in the ISO (&gt; 4 GiB): {path}</source>
+        <translation>File multi-extent non supportato nella ISO (&gt; 4 GiB): {path}</translation>
+    </message>
+    <message>
+        <source>Not a valid ISO9660 image: {path}</source>
+        <translation>Non è un&apos;immagine ISO9660 valida: {path}</translation>
+    </message>
+    <message>
+        <source>ISO without a root directory: {path}</source>
+        <translation>ISO senza directory principale: {path}</translation>
+    </message>
+    <message>
+        <source>Could not open the ISO: {error}</source>
+        <translation>Impossibile aprire la ISO: {error}</translation>
+    </message>
+    <message>
+        <source>File not found in the ISO: {entry}</source>
+        <translation>File non trovato nella ISO: {entry}</translation>
+    </message>
+    <message>
+        <source>ISO truncated while extracting {entry}</source>
+        <translation>ISO troncata durante l&apos;estrazione di {entry}</translation>
+    </message>
+    <message>
+        <source>Could not extract {entry}: {error}</source>
+        <translation>Impossibile estrarre {entry}: {error}</translation>
+    </message>
+    <message>
+        <source>Invalid system language: {locale}. It must have the form it_IT.UTF-8.</source>
+        <translation>Lingua del sistema non valida: {locale}. Deve avere la forma it_IT.UTF-8.</translation>
+    </message>
+    <message>
+        <source>No ISO file selected.</source>
+        <translation>Nessun file ISO selezionato.</translation>
+    </message>
+    <message>
+        <source>ISO file not found: {path}</source>
+        <translation>File ISO non trovato: {path}</translation>
+    </message>
+    <message>
+        <source>No USB drive selected.</source>
+        <translation>Nessun disco USB selezionato.</translation>
+    </message>
+    <message>
+        <source>User name missing: the offline mode creates an account.</source>
+        <translation>Nome utente mancante: la modalità offline crea un account.</translation>
+    </message>
+    <message>
+        <source>Invalid user name: {name}</source>
+        <translation>Nome utente non valido: {name}</translation>
+    </message>
+    <message>
+        <source>Invalid full name: it cannot contain «:» or line breaks.</source>
+        <translation>Nome e cognome non validi: non possono contenere «:» né ritorni a capo.</translation>
+    </message>
+    <message>
+        <source>Invalid computer name: {hostname}</source>
+        <translation>Nome del computer non valido: {hostname}</translation>
+    </message>
+    <message>
+        <source>Invalid time zone: {timezone}</source>
+        <translation>Fuso orario non valido: {timezone}</translation>
+    </message>
+    <message>
+        <source>The password cannot contain line breaks.</source>
+        <translation>La password non può contenere ritorni a capo.</translation>
+    </message>
+    <message>
+        <source>The offline Debian/Ubuntu mode only works from Linux. From Windows use «Virtual machine».</source>
+        <translation>La modalità offline Debian/Ubuntu funziona solo da Linux. Da Windows usa «Macchina virtuale».</translation>
+    </message>
+    <message>
+        <source>The offline Debian/Ubuntu mode writes the drive directly, so it needs root privileges. {hint}</source>
+        <translation>La modalità offline Debian/Ubuntu scrive il disco direttamente, quindi servono i privilegi di root. {hint}</translation>
+    </message>
+    <message>
+        <source>{tool} not found</source>
+        <translation>{tool} non trovato</translation>
+    </message>
+    <message>
+        <source>Administrator privileges</source>
+        <translation>Privilegi di amministratore</translation>
+    </message>
+    <message>
+        <source>Missing tools: {tools}. On Debian/Ubuntu: sudo apt install parted dosfstools e2fsprogs squashfs-tools util-linux udev</source>
+        <translation>Strumenti mancanti: {tools}. Su Debian/Ubuntu: sudo apt install parted dosfstools e2fsprogs squashfs-tools util-linux udev</translation>
+    </message>
+    <message>
+        <source>Could not read the UUID of {device}: {error}</source>
+        <translation>Impossibile leggere l&apos;UUID di {device}: {error}</translation>
+    </message>
+    <message>
+        <source>not enough space in {folder} ({free} MiB free, {needed} MiB needed)</source>
+        <translation>spazio insufficiente in {folder} ({free} MiB liberi, servono {needed} MiB)</translation>
+    </message>
+    <message>
+        <source>{folder} not writable: {error}</source>
+        <translation>{folder} non scrivibile: {error}</translation>
+    </message>
+    <message>
+        <source>Could not create the temporary work folder: {errors}</source>
+        <translation>Impossibile creare la cartella temporanea di lavoro: {errors}</translation>
+    </message>
+    <message>
+        <source>Installation cancelled.</source>
+        <translation>Installazione annullata.</translation>
+    </message>
+    <message>
+        <source>Checking the requirements…</source>
+        <translation>Controllo dei requisiti…</translation>
+    </message>
+    <message>
+        <source>The offline Debian/Ubuntu mode needs a Linux system.</source>
+        <translation>La modalità offline Debian/Ubuntu richiede un sistema Linux.</translation>
+    </message>
+    <message>
+        <source>This ISO does not contain a Debian/Ubuntu live system (casper/filesystem.squashfs or live/filesystem.squashfs). Use the virtual machine mode for other systems.</source>
+        <translation>Questa ISO non contiene un sistema live Debian/Ubuntu (casper/filesystem.squashfs o live/filesystem.squashfs). Usa la modalità macchina virtuale per altri sistemi.</translation>
+    </message>
+    <message>
+        <source>Warning: root privileges are needed to write the drive. {hint}</source>
+        <translation>Attenzione: servono i privilegi di root per scrivere il disco. {hint}</translation>
+    </message>
+    <message>
+        <source>Preparing the drive {device}…</source>
+        <translation>Preparazione del disco {device}…</translation>
+    </message>
+    <message>
+        <source>Creating the partitions (GPT: ESP + root)…</source>
+        <translation>Creazione delle partizioni (GPT: ESP + root)…</translation>
+    </message>
+    <message>
+        <source>Formatting the partitions…</source>
+        <translation>Formattazione delle partizioni…</translation>
+    </message>
+    <message>
+        <source>Mounting the system partition…</source>
+        <translation>Montaggio della partizione di sistema…</translation>
+    </message>
+    <message>
+        <source>Extracting {path} from the ISO…</source>
+        <translation>Estrazione di {path} dalla ISO…</translation>
+    </message>
+    <message>
+        <source>Extracting the system onto the USB stick…</source>
+        <translation>Estrazione del sistema sulla chiavetta…</translation>
+    </message>
+    <message>
+        <source>Mounting the boot partition (ESP)…</source>
+        <translation>Montaggio della partizione di avvio (ESP)…</translation>
+    </message>
+    <message>
+        <source>Configuring the system…</source>
+        <translation>Configurazione del sistema…</translation>
+    </message>
+    <message>
+        <source>Unmounting and cleaning up…</source>
+        <translation>Smontaggio e pulizia…</translation>
+    </message>
+    <message>
+        <source>Installation complete. The USB stick is ready to boot.</source>
+        <translation>Installazione completata. La chiavetta è pronta per l&apos;avvio.</translation>
+    </message>
+    <message>
+        <source>Copying the system from the ISO: {percent}%</source>
+        <translation>Copia del sistema dalla ISO: {percent}%</translation>
+    </message>
+    <message>
+        <source>Could not run {program}: {error}</source>
+        <translation>Impossibile eseguire {program}: {error}</translation>
+    </message>
+    <message>
+        <source>The command {command} failed (code {code}).
+{output}</source>
+        <translation>Il comando {command} è fallito (codice {code}).
+{output}</translation>
+    </message>
+    <message>
+        <source>The command {command} failed (code {code}).</source>
+        <translation>Il comando {command} è fallito (codice {code}).</translation>
+    </message>
+    <message>
+        <source>Extracting the system onto the USB stick: {percent}%</source>
+        <translation>Estrazione del sistema sulla chiavetta: {percent}%</translation>
+    </message>
+    <message>
+        <source>unsquashfs exited with code {code}.</source>
+        <translation>unsquashfs è terminato con codice {code}.</translation>
+    </message>
+    <message>
+        <source>Could not write {path}: {error}</source>
+        <translation>Impossibile scrivere {path}: {error}</translation>
+    </message>
+    <message>
+        <source>Could not create {path}: {error}</source>
+        <translation>Impossibile creare {path}: {error}</translation>
+    </message>
+    <message>
+        <source>Removing the live layer and regenerating the initramfs…</source>
+        <translation>Rimozione del livello live e rigenerazione initramfs…</translation>
+    </message>
+    <message>
+        <source>Could not remove {path}: {error}</source>
+        <translation>Impossibile rimuovere {path}: {error}</translation>
+    </message>
+    <message>
+        <source>Generating the system language ({locale})…</source>
+        <translation>Generazione della lingua del sistema ({locale})…</translation>
+    </message>
+    <message>
+        <source>Warning: the language {locale} was not generated in the installed system, which will start in English. After the first boot it can be fixed with «sudo dpkg-reconfigure locales».
+{error}</source>
+        <translation>Attenzione: la lingua {locale} non è stata generata nel sistema installato, che partirà in inglese. Dopo il primo avvio si può rimediare con «sudo dpkg-reconfigure locales».
+{error}</translation>
+    </message>
+    <message>
+        <source>Installing the UEFI bootloader (--removable, with Secure Boot)…</source>
+        <translation>Installazione del bootloader UEFI (--removable, con Secure Boot)…</translation>
+    </message>
+    <message>
+        <source>Installing the UEFI bootloader (--removable; this system&apos;s grub-install does not have the {option} option: what it installed is checked afterwards)…</source>
+        <translation>Installazione del bootloader UEFI (--removable; il grub-install di questo sistema non ha l&apos;opzione {option}: dopo si controlla che cosa ha installato)…</translation>
+    </message>
+    <message>
+        <source>Installing the UEFI bootloader (--removable, without Secure Boot: the system lacks a signed shim and GRUB)…</source>
+        <translation>Installazione del bootloader UEFI (--removable, senza Secure Boot: nel sistema mancano shim e GRUB firmati)…</translation>
+    </message>
+    <message>
+        <source>Checking that it boots on other PCs…</source>
+        <translation>Controllo dell&apos;avvio su altri PC…</translation>
+    </message>
+    <message>
+        <source>Warning: grub-install did not put shim in EFI/BOOT/BOOTX64.EFI. On a PC with Secure Boot on, the USB stick will not boot.</source>
+        <translation>Attenzione: grub-install non ha messo shim in EFI/BOOT/BOOTX64.EFI. Su un PC con Secure Boot attivo la chiavetta non si avvierà.</translation>
+    </message>
+    <message>
+        <source>grub-install --help did not answer ({error}): carrying on without it.</source>
+        <translation>grub-install --help non ha risposto ({error}): proseguo senza.</translation>
+    </message>
+    <message>
+        <source>Could not fix the boot files: {error}</source>
+        <translation>Impossibile sistemare i file di avvio: {error}</translation>
+    </message>
+    <message>
+        <source>EFI/BOOT/BOOTX64.EFI present: the USB stick boots on other UEFI PCs.</source>
+        <translation>EFI/BOOT/BOOTX64.EFI presente: la chiavetta si avvia su altri PC UEFI.</translation>
+    </message>
+    <message>
+        <source>Warning: could not unmount {path}.</source>
+        <translation>Attenzione: impossibile smontare {path}.</translation>
+    </message>
+    <message>
+        <source>Warning: work folder {path} not removed because at least one mount point is still active.</source>
+        <translation>Attenzione: cartella di lavoro {path} non rimossa perché almeno un punto di mount è ancora attivo.</translation>
+    </message>
+</context>
+<context>
     <name>privileges</name>
     <message>
         <source>Close the program and start it again by right-clicking it and choosing &quot;Run as administrator&quot;, or from its Start menu entry if you installed it.</source>
