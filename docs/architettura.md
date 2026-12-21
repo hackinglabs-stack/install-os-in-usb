@@ -283,9 +283,9 @@ grado di usare la modalità.
 
 ## Lingua dell'interfaccia
 
-La v0.5 porta ogni messaggio a un testo sorgente in inglese con la sua traduzione
-italiana ([#18](https://github.com/hackinglabs-stack/install-os-in-usb/issues/18)).
-Il meccanismo c'è; i messaggi si spostano un file alla volta.
+Dalla v0.5 ogni messaggio è scritto in inglese, con la sua traduzione italiana
+([#18](https://github.com/hackinglabs-stack/install-os-in-usb/issues/18)), e il
+programma parla la lingua del computer su cui gira.
 
 - **Una sola funzione per ogni messaggio**, `core.i18n.translate(contesto, testo)`,
   nella finestra come nei backend. I backend non devono importare Qt e i loro
@@ -301,11 +301,22 @@ Il meccanismo c'è; i messaggi si spostano un file alla volta.
   da versionare o da dimenticare in un pacchetto. Si usano solo le traduzioni
   finite; per il resto compare il testo inglese.
 - **Quale lingua.** `INSTALL_OS_IN_USB_LANGUAGE=en` (o `it`) ne sceglie una. Senza,
-  il programma resta in italiano per tutti, come è sempre stato, finché tutti i
-  messaggi non sono passati: un computer impostato in inglese avrebbe altrimenti
-  metà dell'una e metà dell'altra. Allora si accende `FOLLOW_SYSTEM_LANGUAGE`,
-  decide la lingua del computer (letta da `core/hostsettings.py`) e le lingue senza
-  catalogo ricevono l'inglese.
+  decide la lingua dell'interfaccia del computer (`core.i18n.system_languages`): su
+  Linux come la legge gettext (`LANGUAGE`, poi `LC_ALL`, `LC_MESSAGES`, `LANG`), su
+  Windows la lingua di *visualizzazione*, non il formato regionale, così un Windows
+  in inglese con le date all'italiana riceve l'inglese. Vince la prima lingua che ha
+  un catalogo; le altre ricevono l'inglese.
+- **I testi di Qt.** I pulsanti standard delle finestre di dialogo (Sì, No, Annulla)
+  sono di Qt; la finestra carica il catalogo `qtbase` di Qt per la stessa lingua.
+  Senza (un pacchetto di distribuzione privo delle traduzioni di Qt) restano in
+  inglese solo quei pulsanti.
+- **I numeri.** `format_decimal()` prende il separatore decimale dal catalogo
+  (contesto `numbers`), così le dimensioni si leggono `15,9 GB` in italiano e
+  `15.9 GB` in inglese.
+- **Non tradotto apposta:** ciò che viene scritto nel sistema installato (file di
+  risposte, file in `/etc`, script di shell e i loro messaggi), i nomi degli
+  strumenti che il codice confronta e il prefisso `QEMU: ` con cui la finestra
+  filtra l'output di QEMU.
 - **Protetto dai test.** Ogni chiamata a `translate()` deve scrivere il testo per
   esteso, avere una traduzione italiana finita con gli stessi segnaposto, e `it.ts`
   non deve contenere niente che il codice non dica più. `--self-test` controlla che

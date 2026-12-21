@@ -109,8 +109,9 @@ Un corpo più lungo dopo una riga vuota è benvenuto quando il motivo non è evi
 - Annotazioni di tipo nelle firme delle funzioni.
 - **Commenti, docstring, nomi e messaggi di commit sono in inglese**, così che chiunque,
   ovunque, possa leggere il codice.
-- L'interfaccia utente è in italiano per tutti fino alla v0.5, e i suoi messaggi stanno
-  passando a un testo sorgente in inglese con la traduzione italiana
+- L'interfaccia utente parla la lingua del computer: oggi inglese e italiano, e
+  inglese per tutte le altre lingue. I suoi messaggi sono scritti in inglese, con le
+  traduzioni nei cataloghi
   ([#18](https://github.com/hackinglabs-stack/install-os-in-usb/issues/18)). Vedi sotto.
 
 ### Testi dell'interfaccia e traduzioni
@@ -137,11 +138,31 @@ raise BackendError(translate("LinuxOfflineBackend", "No space left on {device}."
 
 - `pytest -q` ti dice se un messaggio non ha la traduzione italiana, se un segnaposto
   è diverso o se `it.ts` conserva un messaggio che il codice non ha più.
-- Per vedere il testo inglese: `INSTALL_OS_IN_USB_LANGUAGE=en install-os-in-usb`.
+- Per vedere il programma in una lingua diversa da quella del computer:
+  `INSTALL_OS_IN_USB_LANGUAGE=en install-os-in-usb` (oppure `it`).
+- Anche i numeri seguono la lingua: scrivili con `format_decimal()` di `core.i18n`,
+  mai con un `.` o una `,` fissi nel codice.
 
-I messaggi più vecchi sono ancora scritti in italiano; spostare un file è un
-contributo gradito e autonomo. Le traduzioni in altre lingue saranno benvenute
-quando tutti i messaggi saranno passati.
+### Aggiungere una lingua
+
+Le traduzioni in altre lingue sono benvenutissime, e non serve scrivere codice:
+
+1. Da `src/install_os_in_usb/`, crea il catalogo della tua lingua (qui il tedesco,
+   `de`):
+
+   ```bash
+   pyside6-lupdate -locations none -no-obsolete -source-language en -target-language de $(git ls-files '*.py') -ts resources/translations/de.ts
+   ```
+
+2. Traduci i messaggi con Qt Linguist, o con qualsiasi editor di testo, tra
+   `<translation>` e `</translation>`, e togli `type="unfinished"` da quelli che
+   completi. Lascia ogni `{segnaposto}` com'è. Il messaggio il cui testo sorgente è
+   un solo `.` (contesto `numbers`) è il separatore decimale della tua lingua.
+3. Provalo: `INSTALL_OS_IN_USB_LANGUAGE=de install-os-in-usb`. Un computer
+   impostato nella tua lingua userà il catalogo da solo, e i pulsanti di Qt (Sì, No,
+   Annulla) seguono dalle traduzioni di Qt.
+
+Un catalogo parziale va bene: i messaggi non ancora tradotti compaiono in inglese.
 
 ## Come vengono gestite le pull request
 

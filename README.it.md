@@ -240,7 +240,7 @@ tests/                 # test automatici
 - [x] **v0.2** – Modalità offline Debian/Ubuntu con creazione utente, raggiungibile dall'interfaccia
 - [x] **[v0.3](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/2)** – Modalità offline Windows 10/11 da Windows (DISM + bcdboot + unattend.xml), installazioni portabili e controllo dell'avvio in modalità VM, controlli di sicurezza sui dischi
 - [x] **[v0.4](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/3)** – Pacchetti: AppImage e `.deb` per Linux, installer e zip portabile per Windows
-- [ ] **[v0.5](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/4)** – Internazionalizzazione dell'interfaccia (italiano e inglese) e revisione grafica · *iniziata: il meccanismo delle traduzioni c'è, e i messaggi passano all'inglese un file alla volta*
+- [ ] **[v0.5](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/4)** – Internazionalizzazione dell'interfaccia (italiano e inglese) e revisione grafica · *l'interfaccia ora parla la lingua del computer (inglese o italiano, inglese per tutte le altre); resta aperto [l'aiuto della riga di comando](https://github.com/hackinglabs-stack/install-os-in-usb/issues/63). Le traduzioni in altre lingue sono benvenute: vedi [CONTRIBUTING](CONTRIBUTING.it.md#aggiungere-una-lingua)*
 - [ ] **v1.0** – Prima versione stabile
 
 ## Uso della modalità macchina virtuale
@@ -372,7 +372,7 @@ Le issue sono scritte in inglese, ma puoi commentare e chiedere in italiano.
 | Conosci… | Da dove partire |
 |---|---|
 | Niente di particolare | [Registrare una GIF dimostrativa](https://github.com/hackinglabs-stack/install-os-in-usb/issues/13) · [Provare su hardware reale](https://github.com/hackinglabs-stack/install-os-in-usb/issues/1), in ogni modalità e soprattutto offline Windows |
-| Qt / PySide6 | [Traduzioni con Qt Linguist](https://github.com/hackinglabs-stack/install-os-in-usb/issues/18): il meccanismo c'è; primi passi: [l'aiuto della riga di comando](https://github.com/hackinglabs-stack/install-os-in-usb/issues/63) · [le finestre di dialogo](https://github.com/hackinglabs-stack/install-os-in-usb/issues/64) · [i controlli delle impostazioni di Windows](https://github.com/hackinglabs-stack/install-os-in-usb/issues/71) |
+| Un'altra lingua | Il programma parla la lingua del tuo computer appena ha un catalogo, e tradurre non richiede codice: [tedesco](https://github.com/hackinglabs-stack/install-os-in-usb/issues/72) · [francese](https://github.com/hackinglabs-stack/install-os-in-usb/issues/73) · [spagnolo](https://github.com/hackinglabs-stack/install-os-in-usb/issues/74) · qualsiasi altra, vedi [Aggiungere una lingua](CONTRIBUTING.it.md#aggiungere-una-lingua) |
 | Windows | La modalità offline Windows da Linux: applicare l'immagine con wimlib è facile, scrivere il BCD senza `bcdboot` è la questione aperta |
 | Debian / Ubuntu | [La modalità VM adatta il sistema alla macchina virtuale](https://github.com/hackinglabs-stack/install-os-in-usb/issues/55): perché la rete non funzionava su un PC vero, e che cosa farne |
 

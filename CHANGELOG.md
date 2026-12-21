@@ -12,25 +12,25 @@ Planned work is tracked in the
 
 ### Added
 
-- **The translation mechanism for v0.5**
+- **The interface speaks the computer's language: English or Italian**
   ([#18](https://github.com/hackinglabs-stack/install-os-in-usb/issues/18)). Every
-  message, in the window and in the backends alike, can now go through one function,
-  `core.i18n.translate()`, with English as the source text and the Italian in a Qt
-  Linguist catalog shipped inside the package (`resources/translations/it.ts`), read
-  without a compile step. The program still speaks Italian to everybody, as before;
-  `INSTALL_OS_IN_USB_LANGUAGE=en` shows the messages already moved to English. The
-  first to move were the end-of-installation messages and the advice on getting
-  administrator or root rights (fifteen messages; on Windows the English names the
-  menu entries as English Windows does, "Run as administrator", "Terminal (Admin)"),
-  then the drive checks that stop an erase (too small, holds the ISO, unplugged or
-  swapped) and the messages of releasing the drive (unmounting it on Linux, taking
-  it offline on Windows), and the check of the boot files a drive needs on other PCs
-  (`EFI/BOOT/BOOTX64.EFI`, shim's `fbx64.efi`, mounting the EFI partition), and
-  everything VM mode says (its requirements, refusals, progress, the Windows answer
-  file notes and the closing line that tells whether the drive is ready), whose
-  Italian was compared byte for byte with the old text in every path; the rest
-  follow a file at a time, and CONTRIBUTING explains how. Tests make sure every
-  message has its Italian translation with the same placeholders, and `--self-test` that every package carries the catalog.
+  message — the window, its dialogs, VM mode, both offline modes, the drive checks,
+  the self-test — is now written in English and goes through one function,
+  `core.i18n.translate()`, with the Italian in a Qt Linguist catalog shipped inside
+  the package (`resources/translations/it.ts`, 322 messages), read without a compile
+  step. A computer set to Italian gets Italian, exactly as before: every file was
+  moved by running the old and new code side by side (from 777 combinations for VM
+  mode to almost 66,000 for the window) with identical Italian output, and the
+  erase confirmation asks for `CANCELLA` in Italian and `ERASE` in English. A
+  computer set to English, or to a language with no catalog yet, gets English.
+  The language is read the way each system means it: on Linux as gettext does
+  (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`), on Windows the display language,
+  not the regional format. `INSTALL_OS_IN_USB_LANGUAGE=en` or `it` chooses one.
+  Qt's own buttons (Yes, No, Cancel) follow, from Qt's `qtbase` catalog, and so do
+  numbers (`15,9 GB` / `15.9 GB`). Not translated on purpose: what is written into
+  the installed system (answer files, `/etc` files, scripts). Adding a language
+  needs no code — see CONTRIBUTING, *Adding a language*. Still in Italian: the
+  `--help` text ([#63](https://github.com/hackinglabs-stack/install-os-in-usb/issues/63)).
 - **The saved log's header speaks through the catalog**
   ([#67](https://github.com/hackinglabs-stack/install-os-in-usb/issues/67)). The
   header of the file saved with **Salva registro**, the one people attach to bug
@@ -51,6 +51,20 @@ Planned work is tracked in the
   covers the messages that run before the catalog is known, where the English
   source text is what the user sees, by [@h55n](https://github.com/h55n) in
   [#69](https://github.com/hackinglabs-stack/install-os-in-usb/pull/69).
+
+### Changed
+
+- **Sizes are written the way the language writes numbers.** The drive list and the
+  erase confirmation showed `64.0 GB` while every other Italian message wrote
+  `15,9 GB`; both now follow the interface language.
+- **The beta banner tells the truth about real hardware.** It still said that nobody
+  had started a PC from a drive made by the program; one made in VM mode has
+  (2026-12-15), and the banner now says so, while still asking for drives and data
+  you can afford to lose.
+- **Offline Linux: the scripts' own messages are English.** The four lines printed
+  by the language and initramfs scripts inside the installed system only ever
+  appear as the detail of a translated warning or error, next to the output of
+  `locale-gen` or `dracut`, which is English too.
 
 ### Fixed
 

@@ -273,9 +273,9 @@ distribution; the Linux tools are part of any system that can run the mode.
 
 ## Interface language
 
-v0.5 moves every message to English source text with an Italian translation
-([#18](https://github.com/hackinglabs-stack/install-os-in-usb/issues/18)). The
-mechanism is in place; the messages are being moved over a file at a time.
+Since v0.5 every message is written in English, with an Italian translation
+([#18](https://github.com/hackinglabs-stack/install-os-in-usb/issues/18)), and the
+program speaks the language of the computer it runs on.
 
 - **One function for every message**, `core.i18n.translate(context, text)`, in the
   window and in the backends alike. The backends must not import Qt and their
@@ -288,11 +288,20 @@ mechanism is in place; the messages are being moved over a file at a time.
   Qt Linguist or a text editor. The program reads the `.ts` itself with the standard
   XML parser, so there is no `.qm` to compile, commit or forget in a package. Only
   finished translations are used; anything else shows the English source.
-- **Which language.** `INSTALL_OS_IN_USB_LANGUAGE=en` (or `it`) chooses one. Without
-  it the program stays in Italian for everybody, as it always has, until every
-  message has moved: a machine set to English would otherwise get half of each.
-  Then `FOLLOW_SYSTEM_LANGUAGE` turns on, the machine's language decides (read by
-  `core/hostsettings.py`), and languages without a catalog get English.
+- **Which language.** `INSTALL_OS_IN_USB_LANGUAGE=en` (or `it`) chooses one.
+  Without it the machine's interface language decides (`core.i18n.system_languages`):
+  on Linux the way gettext reads it (`LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`,
+  `LANG`), on Windows the *display* language, not the regional format, so English
+  Windows with Italian dates still gets English. The first language with a catalog
+  wins; the others get English.
+- **Qt's own texts.** The standard buttons of dialogs (Yes, No, Cancel) are Qt's;
+  the window loads Qt's `qtbase` catalog for the same language. Without it (a
+  distribution package without Qt's translations) only those buttons stay English.
+- **Numbers.** `format_decimal()` takes the decimal separator from the catalog
+  (context `numbers`), so sizes read `15,9 GB` in Italian and `15.9 GB` in English.
+- **Not translated on purpose:** what is written into the installed system (answer
+  files, `/etc` files, shell scripts and their messages), tool names compared by the
+  code, and the `QEMU: ` prefix the window filters QEMU's output by.
 - **Guarded by tests.** Every `translate()` call must spell its text out literally,
   have a finished Italian translation with the same placeholders, and `it.ts` must
   hold nothing the code no longer says. `--self-test` checks that every build
