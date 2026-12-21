@@ -17,6 +17,307 @@
     </message>
 </context>
 <context>
+    <name>MainWindow</name>
+    <message>
+        <source>ERASE</source>
+        <translation>CANCELLA</translation>
+    </message>
+    <message>
+        <source>Install OS in USB {version} — BETA</source>
+        <translation>Install OS in USB {version} — BETA</translation>
+    </message>
+    <message>
+        <source>⚠ The selected drive will be completely erased.</source>
+        <translation>⚠ Il disco selezionato verrà cancellato completamente.</translation>
+    </message>
+    <message>
+        <source>⚠  BETA VERSION {version} — software under development and testing.
+Nobody has started a PC from a USB stick made by this program yet: use only drives and data you can afford to lose, and keep a backup.</source>
+        <translation>⚠  VERSIONE BETA {version} — software in sviluppo e in prova.
+Nessuno ha ancora avviato su un PC una chiavetta prodotta da questo programma: usa solo dischi e dati che puoi permetterti di perdere, e tieni una copia di sicurezza.</translation>
+    </message>
+    <message>
+        <source>ISO file:</source>
+        <translation>File ISO:</translation>
+    </message>
+    <message>
+        <source>Select an .iso file</source>
+        <translation>Seleziona un file .iso</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Sfoglia…</translation>
+    </message>
+    <message>
+        <source>USB drive:</source>
+        <translation>Disco USB:</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Aggiorna</translation>
+    </message>
+    <message>
+        <source>Mode:</source>
+        <translation>Modalità:</translation>
+    </message>
+    <message>
+        <source>Virtual machine (any ISO)</source>
+        <translation>Macchina virtuale (qualsiasi ISO)</translation>
+    </message>
+    <message>
+        <source>Offline Debian/Ubuntu (without a virtual machine)</source>
+        <translation>Offline Debian/Ubuntu (senza macchina virtuale)</translation>
+    </message>
+    <message>
+        <source>Offline Windows (without a virtual machine, from Windows)</source>
+        <translation>Offline Windows (senza macchina virtuale, da Windows)</translation>
+    </message>
+    <message>
+        <source>John Smith</source>
+        <translation>Mario Rossi</translation>
+    </message>
+    <message>
+        <source>Full name:</source>
+        <translation>Nome e cognome:</translation>
+    </message>
+    <message>
+        <source>john</source>
+        <translation>mario</translation>
+    </message>
+    <message>
+        <source>User name:</source>
+        <translation>Nome utente:</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>Password:</translation>
+    </message>
+    <message>
+        <source>if empty: the user name (with Windows: username-PC)</source>
+        <translation>se vuoto: il nome utente (con Windows: nomeutente-PC)</translation>
+    </message>
+    <message>
+        <source>Computer name:</source>
+        <translation>Nome del computer:</translation>
+    </message>
+    <message>
+        <source>System language:</source>
+        <translation>Lingua del sistema:</translation>
+    </message>
+    <message>
+        <source>Choose from the list or type any time zone in the form Continent/City, for example Asia/Kolkata or America/Mexico_City.</source>
+        <translation>Scegli dall&apos;elenco o scrivi qualsiasi fuso nella forma Continente/Città, per esempio Asia/Kolkata o America/Mexico_City.</translation>
+    </message>
+    <message>
+        <source>Time zone:</source>
+        <translation>Fuso orario:</translation>
+    </message>
+    <message>
+        <source>Pro, if there is one (otherwise the first)</source>
+        <translation>Pro, se c&apos;è (altrimenti la prima)</translation>
+    </message>
+    <message>
+        <source>The name, or part of the name, of the edition to install: Pro, Home, Education… The log lists the ISO&apos;s editions if the name is not there.</source>
+        <translation>Il nome, o parte del nome, dell&apos;edizione da installare: Pro, Home, Education… Il registro elenca le edizioni della ISO se il nome non c&apos;è.</translation>
+    </message>
+    <message>
+        <source>Windows edition:</source>
+        <translation>Edizione di Windows:</translation>
+    </message>
+    <message>
+        <source>Advanced options</source>
+        <translation>Opzioni avanzate</translation>
+    </message>
+    <message>
+        <source>Virtual machine memory:</source>
+        <translation>Memoria della macchina virtuale:</translation>
+    </message>
+    <message>
+        <source>Virtual processors:</source>
+        <translation>Processori virtuali:</translation>
+    </message>
+    <message>
+        <source>Secure Boot (required by Windows 11)</source>
+        <translation>Secure Boot (richiesto da Windows 11)</translation>
+    </message>
+    <message>
+        <source>Show the full QEMU output in the log</source>
+        <translation>Mostra l&apos;output completo di QEMU nel registro</translation>
+    </message>
+    <message>
+        <source>Check requirements</source>
+        <translation>Controlla requisiti</translation>
+    </message>
+    <message>
+        <source>Save log…</source>
+        <translation>Salva registro…</translation>
+    </message>
+    <message>
+        <source>Saves the log to a file to attach to a bug report.</source>
+        <translation>Salva il registro in un file da allegare a una segnalazione.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annulla</translation>
+    </message>
+    <message>
+        <source>Start installation</source>
+        <translation>Avvia installazione</translation>
+    </message>
+    <message>
+        <source>Select an ISO file first.</source>
+        <translation>Seleziona prima un file ISO.</translation>
+    </message>
+    <message>
+        <source>Select the target USB drive.</source>
+        <translation>Seleziona un disco USB di destinazione.</translation>
+    </message>
+    <message>
+        <source>ISO file not found: {path}</source>
+        <translation>File ISO non trovato: {path}</translation>
+    </message>
+    <message>
+        <source>Offline mode creates the account for you: enter the user name.</source>
+        <translation>La modalità offline crea l&apos;account al posto tuo: scrivi il nome utente.</translation>
+    </message>
+    <message>
+        <source>Enter a password: without one, the account would be created locked and you could not log in to the installed system.</source>
+        <translation>Scrivi una password: senza, l&apos;account verrebbe creato bloccato e non potresti accedere al sistema installato.</translation>
+    </message>
+    <message>
+        <source>Select ISO</source>
+        <translation>Seleziona ISO</translation>
+    </message>
+    <message>
+        <source>ISO images</source>
+        <translation>Immagini ISO</translation>
+    </message>
+    <message>
+        <source>No USB drive found</source>
+        <translation>Nessun disco USB rilevato</translation>
+    </message>
+    <message>
+        <source>No USB drive found. Plug in the drive and press &quot;Refresh&quot;.</source>
+        <translation>Nessun disco USB rilevato. Collega il disco e premi «Aggiorna».</translation>
+    </message>
+    <message>
+        <source>USB drives found: {count}.</source>
+        <translation>Rilevati {count} dischi USB.</translation>
+    </message>
+    <message>
+        <source>No requirements to check for &quot;{mode}&quot;.</source>
+        <translation>Nessun requisito da controllare per «{mode}».</translation>
+    </message>
+    <message>
+        <source>Requirements</source>
+        <translation>Requisiti</translation>
+    </message>
+    <message>
+        <source>This mode is not available yet.</source>
+        <translation>Questa modalità non è ancora disponibile.</translation>
+    </message>
+    <message>
+        <source>Settings for the installed system</source>
+        <translation>Impostazioni del sistema installato</translation>
+    </message>
+    <message>
+        <source>Show password</source>
+        <translation>Mostra la password</translation>
+    </message>
+    <message>
+        <source>Use UEFI firmware with Secure Boot. Together with TPM 2.0 it is needed to install Windows 11 without the registry workaround. If the firmware is not installed, the installation stops at once with instructions.</source>
+        <translation>Usa un firmware UEFI con Secure Boot. Serve insieme al TPM 2.0 per installare Windows 11 senza il trucco del registro. Se il firmware non è installato, l&apos;installazione si ferma subito con le istruzioni.</translation>
+    </message>
+    <message>
+        <source>Selected ISO: {path}</source>
+        <translation>ISO selezionata: {path}</translation>
+    </message>
+    <message>
+        <source>Requirements for the &quot;{mode}&quot; mode:</source>
+        <translation>Requisiti della modalità «{mode}»:</translation>
+    </message>
+    <message>
+        <source>Save log</source>
+        <translation>Salva registro</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>Registro</translation>
+    </message>
+    <message>
+        <source>All files</source>
+        <translation>Tutti i file</translation>
+    </message>
+    <message>
+        <source>Log not saved</source>
+        <translation>Registro non salvato</translation>
+    </message>
+    <message>
+        <source>Could not save {path}: {error}</source>
+        <translation>Impossibile salvare {path}: {error}</translation>
+    </message>
+    <message>
+        <source>Log saved to {path}.</source>
+        <translation>Registro salvato in {path}.</translation>
+    </message>
+    <message>
+        <source>Confirm erase</source>
+        <translation>Conferma cancellazione</translation>
+    </message>
+    <message>
+        <source>The drive {device} ({model}, {size} GB) will be completely erased and all its data will be lost.
+
+Type {word} to continue:</source>
+        <translation>Il disco {device} ({model}, {size} GB) verrà cancellato completamente e tutti i dati andranno persi.
+
+Scrivi {word} per continuare:</translation>
+    </message>
+    <message>
+        <source>Missing information</source>
+        <translation>Dati mancanti</translation>
+    </message>
+    <message>
+        <source>Installation cancelled before it started.</source>
+        <translation>Installazione annullata prima dell&apos;avvio.</translation>
+    </message>
+    <message>
+        <source>Cancel?</source>
+        <translation>Annullare?</translation>
+    </message>
+    <message>
+        <source>Do you really want to stop the installation? The drive will be left unable to boot.</source>
+        <translation>Vuoi davvero interrompere l&apos;installazione? Il disco resterà in uno stato non avviabile.</translation>
+    </message>
+    <message>
+        <source>Cancellation requested…</source>
+        <translation>Richiesta di annullamento inviata…</translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation>Completato</translation>
+    </message>
+    <message>
+        <source>ERROR: {error}</source>
+        <translation>ERRORE: {error}</translation>
+    </message>
+    <message>
+        <source>Installation failed</source>
+        <translation>Installazione non riuscita</translation>
+    </message>
+    <message>
+        <source>Installation in progress</source>
+        <translation>Installazione in corso</translation>
+    </message>
+    <message>
+        <source>An installation is still in progress. Closing now can leave the drive unusable.
+
+Do you want to stop it and quit?</source>
+        <translation>Un&apos;installazione è ancora in corso. Chiudere adesso può lasciare il disco inutilizzabile.
+
+Vuoi interrompere e uscire?</translation>
+    </message>
+</context>
+<context>
     <name>disks</name>
     <message>
         <source>Unknown</source>

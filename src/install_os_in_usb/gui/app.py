@@ -1,6 +1,9 @@
 """Main window (PySide6).
 
-User-visible strings stay in Italian until v0.5 introduces translations.
+Every text the user reads goes through :func:`translate` with the context
+``"MainWindow"``, and is looked up when the window is built or the message
+is shown, never when this module is imported: :func:`i18n.install` runs
+after the import.
 """
 
 from __future__ import annotations
@@ -40,9 +43,25 @@ from install_os_in_usb.backends.base import (
     UserSettings,
 )
 from install_os_in_usb.core import disks, hostsettings, privileges, report
+from install_os_in_usb.core.i18n import translate
 from install_os_in_usb.gui.worker import InstallWorker
 
-CONFIRM_WORD = "CANCELLA"
+
+def confirm_word() -> str:
+    """The word the user types to let a drive be erased, in the interface language.
+
+    The dialog shows this word and compares the answer with it, so the two
+    cannot disagree in any language.
+    """
+    return translate("MainWindow", "ERASE")
+
+
+def _file_filter(name: str, pattern: str) -> str:
+    """One entry of a file dialog's filter: the translated name, then the pattern Qt reads.
+
+    The pattern stays out of the catalog, so a translation cannot break it.
+    """
+    return f"{name} ({pattern})"
 
 
 class MainWindow(QMainWindow):
@@ -50,7 +69,11 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(f"Install OS in USB {__version__} — BETA")
+        self.setWindowTitle(
+            translate("MainWindow", "Install OS in USB {version} — BETA").format(
+                version=__version__
+            )
+        )
         self.resize(760, 620)
         self._worker: InstallWorker | None = None
 
@@ -68,7 +91,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._build_log(), 1)
         layout.addLayout(self._build_action_row())
 
-        warning = QLabel("\u26a0 Il disco selezionato verrà cancellato completamente.")
+        warning = QLabel(
+            translate("MainWindow", "\u26a0 The selected drive will be completely erased.")
+        )
         warning.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(warning)
 
@@ -88,10 +113,12 @@ class MainWindow(QMainWindow):
         they may never open.
         """
         banner = QLabel(
-            f"\u26a0  VERSIONE BETA {__version__} — software in sviluppo e in prova.\n"
-            "Nessuno ha ancora avviato su un PC una chiavetta prodotta da questo "
-            "programma: usa solo dischi e dati che puoi permetterti di perdere, e "
-            "tieni una copia di sicurezza."
+            translate(
+                "MainWindow",
+                "\u26a0  BETA VERSION {version} — software under development and testing.\n"
+                "Nobody has started a PC from a USB stick made by this program yet: "
+                "use only drives and data you can afford to lose, and keep a backup.",
+            ).format(version=__version__)
         )
         banner.setWordWrap(True)
         banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -109,35 +136,38 @@ class MainWindow(QMainWindow):
 
     def _build_iso_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.addWidget(QLabel("File ISO:"))
+        row.addWidget(QLabel(translate("MainWindow", "ISO file:")))
         self.iso_edit = QLineEdit()
-        self.iso_edit.setPlaceholderText("Seleziona un file .iso")
+        self.iso_edit.setPlaceholderText(translate("MainWindow", "Select an .iso file"))
         row.addWidget(self.iso_edit, 1)
-        self.iso_btn = QPushButton("Sfoglia…")
+        self.iso_btn = QPushButton(translate("MainWindow", "Browse…"))
         self.iso_btn.clicked.connect(self._choose_iso)
         row.addWidget(self.iso_btn)
         return row
 
     def _build_disk_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.addWidget(QLabel("Disco USB:"))
+        row.addWidget(QLabel(translate("MainWindow", "USB drive:")))
         self.disk_combo = QComboBox()
         row.addWidget(self.disk_combo, 1)
-        self.refresh_btn = QPushButton("Aggiorna")
+        self.refresh_btn = QPushButton(translate("MainWindow", "Refresh"))
         self.refresh_btn.clicked.connect(self._refresh_disks)
         row.addWidget(self.refresh_btn)
         return row
 
     def _build_mode_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.addWidget(QLabel("Modalità:"))
+        row.addWidget(QLabel(translate("MainWindow", "Mode:")))
         self.mode_combo = QComboBox()
-        self.mode_combo.addItem("Macchina virtuale (qualsiasi ISO)", InstallMode.VM.value)
         self.mode_combo.addItem(
-            "Offline Debian/Ubuntu (senza macchina virtuale)", InstallMode.LINUX_OFFLINE.value
+            translate("MainWindow", "Virtual machine (any ISO)"), InstallMode.VM.value
         )
         self.mode_combo.addItem(
-            "Offline Windows (senza macchina virtuale, da Windows)",
+            translate("MainWindow", "Offline Debian/Ubuntu (without a virtual machine)"),
+            InstallMode.LINUX_OFFLINE.value,
+        )
+        self.mode_combo.addItem(
+            translate("MainWindow", "Offline Windows (without a virtual machine, from Windows)"),
             InstallMode.WINDOWS_OFFLINE.value,
         )
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
@@ -151,54 +181,63 @@ class MainWindow(QMainWindow):
         questions itself, so showing them twice would be a lie about which
         answer wins.
         """
-        self.user_box = QGroupBox("Impostazioni del sistema installato")
+        self.user_box = QGroupBox(translate("MainWindow", "Settings for the installed system"))
         form = QFormLayout(self.user_box)
         self.full_name_edit = QLineEdit()
-        self.full_name_edit.setPlaceholderText("Mario Rossi")
-        form.addRow("Nome e cognome:", self.full_name_edit)
+        # An example of a full name and of the user name that goes with it.
+        self.full_name_edit.setPlaceholderText(translate("MainWindow", "John Smith"))
+        form.addRow(translate("MainWindow", "Full name:"), self.full_name_edit)
         self.username_edit = QLineEdit()
-        self.username_edit.setPlaceholderText("mario")
-        form.addRow("Nome utente:", self.username_edit)
+        self.username_edit.setPlaceholderText(translate("MainWindow", "john"))
+        form.addRow(translate("MainWindow", "User name:"), self.username_edit)
         self.password_edit = QLineEdit()
         self.password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow("Password:", self.password_edit)
-        self.show_password_check = QCheckBox("Mostra la password")
+        form.addRow(translate("MainWindow", "Password:"), self.password_edit)
+        self.show_password_check = QCheckBox(translate("MainWindow", "Show password"))
         self.show_password_check.toggled.connect(self._on_show_password)
         form.addRow(self.show_password_check)
         self.hostname_edit = QLineEdit()
         self.hostname_edit.setPlaceholderText(
-            "se vuoto: il nome utente (con Windows: nomeutente-PC)"
+            translate("MainWindow", "if empty: the user name (with Windows: username-PC)")
         )
-        form.addRow("Nome del computer:", self.hostname_edit)
+        form.addRow(translate("MainWindow", "Computer name:"), self.hostname_edit)
         self.locale_combo = QComboBox()
         self.locale_combo.setEditable(True)
         self.locale_combo.addItems(OFFERED_LOCALES)
         self._start_from(self.locale_combo, hostsettings.locale_name())
-        form.addRow("Lingua del sistema:", self.locale_combo)
+        form.addRow(translate("MainWindow", "System language:"), self.locale_combo)
         self.timezone_combo = QComboBox()
         self.timezone_combo.setEditable(True)
         self.timezone_combo.addItems(OFFERED_TIME_ZONES)
         self._start_from(self.timezone_combo, hostsettings.time_zone())
         self.timezone_combo.setToolTip(
-            "Scegli dall'elenco o scrivi qualsiasi fuso nella forma Continente/Città, "
-            "per esempio Asia/Kolkata o America/Mexico_City."
+            translate(
+                "MainWindow",
+                "Choose from the list or type any time zone in the form Continent/City, "
+                "for example Asia/Kolkata or America/Mexico_City.",
+            )
         )
-        form.addRow("Fuso orario:", self.timezone_combo)
+        form.addRow(translate("MainWindow", "Time zone:"), self.timezone_combo)
         # Offline Windows only: which edition of install.wim/esd to apply.
         self.edition_edit = QLineEdit()
-        self.edition_edit.setPlaceholderText("Pro, se c'è (altrimenti la prima)")
-        self.edition_edit.setToolTip(
-            "Il nome, o parte del nome, dell'edizione da installare: Pro, Home, "
-            "Education… Il registro elenca le edizioni della ISO se il nome non c'è."
+        self.edition_edit.setPlaceholderText(
+            translate("MainWindow", "Pro, if there is one (otherwise the first)")
         )
-        form.addRow("Edizione di Windows:", self.edition_edit)
+        self.edition_edit.setToolTip(
+            translate(
+                "MainWindow",
+                "The name, or part of the name, of the edition to install: Pro, Home, "
+                "Education… The log lists the ISO's editions if the name is not there.",
+            )
+        )
+        form.addRow(translate("MainWindow", "Windows edition:"), self.edition_edit)
         self.user_form = form
         form.setRowVisible(self.edition_edit, False)
         self.user_box.setVisible(False)
         return self.user_box
 
     def _build_advanced_box(self) -> QGroupBox:
-        self.advanced_box = QGroupBox("Opzioni avanzate")
+        self.advanced_box = QGroupBox(translate("MainWindow", "Advanced options"))
         self.advanced_box.setCheckable(True)
         self.advanced_box.setChecked(False)
         form = QFormLayout(self.advanced_box)
@@ -206,21 +245,29 @@ class MainWindow(QMainWindow):
         self.memory_spin.setRange(vm.MIN_MEMORY_MB, vm.MAX_MEMORY_MB)
         self.memory_spin.setSingleStep(1024)
         self.memory_spin.setValue(4096)
+        # A unit symbol, written the same in the languages the program ships.
         self.memory_spin.setSuffix(" MB")
-        form.addRow("Memoria della macchina virtuale:", self.memory_spin)
+        form.addRow(translate("MainWindow", "Virtual machine memory:"), self.memory_spin)
         self.cpu_spin = QSpinBox()
         self.cpu_spin.setRange(vm.MIN_CPUS, vm.MAX_CPUS)
         self.cpu_spin.setValue(2)
-        form.addRow("Processori virtuali:", self.cpu_spin)
-        self.secure_boot_check = QCheckBox("Secure Boot (richiesto da Windows 11)")
+        form.addRow(translate("MainWindow", "Virtual processors:"), self.cpu_spin)
+        self.secure_boot_check = QCheckBox(
+            translate("MainWindow", "Secure Boot (required by Windows 11)")
+        )
         self.secure_boot_check.setChecked(False)
         self.secure_boot_check.setToolTip(
-            "Usa un firmware UEFI con Secure Boot. Serve insieme al TPM 2.0 per "
-            "installare Windows 11 senza il trucco del registro. Se il firmware "
-            "non è installato, l'installazione si ferma subito con le istruzioni."
+            translate(
+                "MainWindow",
+                "Use UEFI firmware with Secure Boot. Together with TPM 2.0 it is needed "
+                "to install Windows 11 without the registry workaround. If the firmware "
+                "is not installed, the installation stops at once with instructions.",
+            )
         )
         form.addRow(self.secure_boot_check)
-        self.verbose_check = QCheckBox("Mostra l'output completo di QEMU nel registro")
+        self.verbose_check = QCheckBox(
+            translate("MainWindow", "Show the full QEMU output in the log")
+        )
         self.verbose_check.setChecked(True)
         form.addRow(self.verbose_check)
         return self.advanced_box
@@ -237,21 +284,21 @@ class MainWindow(QMainWindow):
 
     def _build_action_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        self.requirements_btn = QPushButton("Controlla requisiti")
+        self.requirements_btn = QPushButton(translate("MainWindow", "Check requirements"))
         self.requirements_btn.clicked.connect(self._show_requirements)
         row.addWidget(self.requirements_btn)
-        self.save_log_btn = QPushButton("Salva registro…")
+        self.save_log_btn = QPushButton(translate("MainWindow", "Save log…"))
         self.save_log_btn.setToolTip(
-            "Salva il registro in un file da allegare a una segnalazione."
+            translate("MainWindow", "Saves the log to a file to attach to a bug report.")
         )
         self.save_log_btn.clicked.connect(self._save_log)
         row.addWidget(self.save_log_btn)
         row.addStretch(1)
-        self.cancel_btn = QPushButton("Annulla")
+        self.cancel_btn = QPushButton(translate("MainWindow", "Cancel"))
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel)
         row.addWidget(self.cancel_btn)
-        self.start_btn = QPushButton("Avvia installazione")
+        self.start_btn = QPushButton(translate("MainWindow", "Start installation"))
         self.start_btn.clicked.connect(self._start)
         row.addWidget(self.start_btn)
         return row
@@ -277,10 +324,10 @@ class MainWindow(QMainWindow):
         """
         iso = self.iso_edit.text().strip()
         if not iso:
-            raise BackendError("Seleziona prima un file ISO.")
+            raise BackendError(translate("MainWindow", "Select an ISO file first."))
         disk = self.selected_disk()
         if disk is None:
-            raise BackendError("Seleziona un disco USB di destinazione.")
+            raise BackendError(translate("MainWindow", "Select the target USB drive."))
         mode = InstallMode(self.mode_combo.currentData())
         if not registry.is_available(mode):
             # The registry owns the message, so it names the mode and the
@@ -290,7 +337,9 @@ class MainWindow(QMainWindow):
         if problem:
             raise BackendError(problem)
         if not os.path.isfile(iso):
-            raise BackendError(f"File ISO non trovato: {iso}")
+            raise BackendError(
+                translate("MainWindow", "ISO file not found: {path}").format(path=iso)
+            )
         # Both checks run before the confirmation dialog, while nothing has
         # been touched: afterwards the drive would already be gone.
         disks.check_capacity(os.path.getsize(iso), disk, mode)
@@ -334,15 +383,20 @@ class MainWindow(QMainWindow):
         username = self.username_edit.text().strip()
         if not username:
             raise BackendError(
-                "La modalità offline crea l'account al posto tuo: "
-                "scrivi il nome utente."
+                translate(
+                    "MainWindow",
+                    "Offline mode creates the account for you: enter the user name.",
+                )
             )
         if not self.password_edit.text():
             # useradd without a password leaves the account locked, so the
             # drive would boot to a login nobody can get through.
             raise BackendError(
-                "Scrivi una password: senza, l'account verrebbe creato bloccato "
-                "e non potresti accedere al sistema installato."
+                translate(
+                    "MainWindow",
+                    "Enter a password: without one, the account would be created locked "
+                    "and you could not log in to the installed system.",
+                )
             )
         return UserSettings(
             full_name=self.full_name_edit.text().strip(),
@@ -375,36 +429,58 @@ class MainWindow(QMainWindow):
         )
 
     def _choose_iso(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Seleziona ISO", "", "Immagini ISO (*.iso)")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            translate("MainWindow", "Select ISO"),
+            "",
+            _file_filter(translate("MainWindow", "ISO images"), "*.iso"),
+        )
         if path:
             self.iso_edit.setText(path)
-            self._log(f"ISO selezionata: {path}")
+            self._log(translate("MainWindow", "Selected ISO: {path}").format(path=path))
 
     def _refresh_disks(self) -> None:
         self.disk_combo.clear()
         found = disks.list_removable_disks()
         if not found:
-            self.disk_combo.addItem("Nessun disco USB rilevato", None)
-            self._log("Nessun disco USB rilevato. Collega il disco e premi «Aggiorna».")
+            self.disk_combo.addItem(translate("MainWindow", "No USB drive found"), None)
+            self._log(
+                translate(
+                    "MainWindow", 'No USB drive found. Plug in the drive and press "Refresh".'
+                )
+            )
             return
         for d in found:
+            # Device, model and size: no words to translate.
             self.disk_combo.addItem(f"{d.device}  —  {d.model}  ({d.size_gb:.1f} GB)", d)
-        self._log(f"Rilevati {len(found)} dischi USB.")
+        # Written so that one drive reads as well as several in English.
+        self._log(translate("MainWindow", "USB drives found: {count}.").format(count=len(found)))
 
     def _show_requirements(self) -> None:
         mode = InstallMode(self.mode_combo.currentData())
         requirements = registry.check_requirements(mode)
         if not requirements:
-            self._log(f"Nessun requisito da controllare per «{self.mode_combo.currentText()}».")
+            self._log(
+                translate("MainWindow", 'No requirements to check for "{mode}".').format(
+                    mode=self.mode_combo.currentText()
+                )
+            )
             QMessageBox.information(
-                self, "Requisiti", "Questa modalità non è ancora disponibile."
+                self,
+                translate("MainWindow", "Requirements"),
+                translate("MainWindow", "This mode is not available yet."),
             )
             return
+        # A mark, then the name and the detail the backend already translated.
         lines = [f"{'✔' if r.found else '✘'}  {r.name}: {r.detail}" for r in requirements]
-        self._log(f"Requisiti della modalità «{self.mode_combo.currentText()}»:")
+        self._log(
+            translate("MainWindow", 'Requirements for the "{mode}" mode:').format(
+                mode=self.mode_combo.currentText()
+            )
+        )
         for line in lines:
             self._log(f"  {line}")
-        QMessageBox.information(self, "Requisiti", "\n".join(lines))
+        QMessageBox.information(self, translate("MainWindow", "Requirements"), "\n".join(lines))
 
     def log_report(self) -> str:
         """The log with the header a bug report needs (see ``core/report.py``)."""
@@ -415,6 +491,7 @@ class MainWindow(QMainWindow):
             mode=self.mode_combo.currentText(),
             requirements=tuple(registry.check_requirements(mode)),
             iso_path=self.iso_edit.text().strip(),
+            # Device, model and size: no words to translate.
             device=f"{disk.device} ({disk.model}, {disk.size_gb:.1f} GB)" if disk else "",
             qemu=report.qemu_version(vm.qemu_binary()),
         )
@@ -423,29 +500,51 @@ class MainWindow(QMainWindow):
     def _save_log(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Salva registro",
+            translate("MainWindow", "Save log"),
             os.path.join(os.path.expanduser("~"), report.default_log_name()),
-            "Registro (*.log);;Tutti i file (*)",
+            ";;".join(
+                (
+                    _file_filter(translate("MainWindow", "Log"), "*.log"),
+                    _file_filter(translate("MainWindow", "All files"), "*"),
+                )
+            ),
         )
         if not path:
             return
         try:
             report.save_report(path, self.log_report())
         except OSError as exc:
-            QMessageBox.warning(self, "Registro non salvato", f"Impossibile salvare {path}: {exc}")
+            QMessageBox.warning(
+                self,
+                translate("MainWindow", "Log not saved"),
+                translate("MainWindow", "Could not save {path}: {error}").format(
+                    path=path, error=exc
+                ),
+            )
             return
-        self._log(f"Registro salvato in {path}.")
+        self._log(translate("MainWindow", "Log saved to {path}.").format(path=path))
 
     def _confirm_erase(self, disk: disks.Disk) -> bool:
-        """Ask the user to type a word before the drive is erased."""
+        """Ask the user to type a word before the drive is erased.
+
+        The word asked for and the word the answer is compared with are the
+        same string, :func:`confirm_word`, so the check works in every
+        language; capitals do not matter.
+        """
+        word = confirm_word()
         text, ok = QInputDialogCompat.get_text(
             self,
-            "Conferma cancellazione",
-            f"Il disco {disk.device} ({disk.model}, {disk.size_gb:.1f} GB) verrà "
-            f"cancellato completamente e tutti i dati andranno persi.\n\n"
-            f"Scrivi {CONFIRM_WORD} per continuare:",
+            translate("MainWindow", "Confirm erase"),
+            translate(
+                "MainWindow",
+                "The drive {device} ({model}, {size} GB) will be completely erased "
+                "and all its data will be lost.\n\n"
+                "Type {word} to continue:",
+            ).format(
+                device=disk.device, model=disk.model, size=f"{disk.size_gb:.1f}", word=word
+            ),
         )
-        return ok and text.strip().upper() == CONFIRM_WORD
+        return ok and text.strip().upper() == word.strip().upper()
 
     def _start(self) -> None:
         if self.running:
@@ -453,11 +552,11 @@ class MainWindow(QMainWindow):
         try:
             request = self.build_request()
         except BackendError as exc:
-            QMessageBox.warning(self, "Dati mancanti", str(exc))
+            QMessageBox.warning(self, translate("MainWindow", "Missing information"), str(exc))
             return
         disk = self.selected_disk()
         if disk is None or not self._confirm_erase(disk):
-            self._log("Installazione annullata prima dell'avvio.")
+            self._log(translate("MainWindow", "Installation cancelled before it started."))
             return
 
         self._set_running(True)
@@ -475,15 +574,19 @@ class MainWindow(QMainWindow):
             return
         answer = QMessageBox.question(
             self,
-            "Annullare?",
-            "Vuoi davvero interrompere l'installazione? "
-            "Il disco resterà in uno stato non avviabile.",
+            translate("MainWindow", "Cancel?"),
+            translate(
+                "MainWindow",
+                "Do you really want to stop the installation? "
+                "The drive will be left unable to boot.",
+            ),
         )
         if answer is QMessageBox.StandardButton.Yes:
-            self._log("Richiesta di annullamento inviata…")
+            self._log(translate("MainWindow", "Cancellation requested…"))
             self._worker.cancel()
 
     def _on_message(self, text: str) -> None:
+        # The prefix the VM backend puts on QEMU's own output: never translated.
         if text.startswith("QEMU: ") and not self.verbose_check.isChecked():
             return
         self._log(text)
@@ -491,11 +594,11 @@ class MainWindow(QMainWindow):
     def _on_success(self, text: str) -> None:
         self.progress.setValue(100)
         self._log(text)
-        QMessageBox.information(self, "Completato", text)
+        QMessageBox.information(self, translate("MainWindow", "Completed"), text)
 
     def _on_failure(self, text: str) -> None:
-        self._log(f"ERRORE: {text}")
-        QMessageBox.critical(self, "Installazione non riuscita", text)
+        self._log(translate("MainWindow", "ERROR: {error}").format(error=text))
+        QMessageBox.critical(self, translate("MainWindow", "Installation failed"), text)
 
     # ------------------------------------------------------------------
     def _set_running(self, running: bool) -> None:
@@ -520,9 +623,12 @@ class MainWindow(QMainWindow):
             return
         answer = QMessageBox.question(
             self,
-            "Installazione in corso",
-            "Un'installazione è ancora in corso. Chiudere adesso può lasciare "
-            "il disco inutilizzabile.\n\nVuoi interrompere e uscire?",
+            translate("MainWindow", "Installation in progress"),
+            translate(
+                "MainWindow",
+                "An installation is still in progress. Closing now can leave "
+                "the drive unusable.\n\nDo you want to stop it and quit?",
+            ),
         )
         if answer is QMessageBox.StandardButton.Yes and self._worker is not None:
             self._worker.cancel()
@@ -555,6 +661,7 @@ def configure_application(app: QApplication) -> None:
     The desktop-entry id lets Wayland compositors and Linux docks match the
     window to the installed launcher and its icon.
     """
+    # The program's name, the same in every language; Qt also uses it in paths.
     app.setApplicationName("Install OS in USB")
     app.setApplicationVersion(__version__)
     app.setDesktopFileName(resources.APP_ID)

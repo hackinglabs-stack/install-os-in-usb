@@ -368,7 +368,7 @@ def test_the_confirmation_needs_the_exact_word(window, monkeypatch):
     monkeypatch.setattr(
         gui_app.QInputDialogCompat,
         "get_text",
-        staticmethod(lambda *a: (f" {gui_app.CONFIRM_WORD.lower()} ", True)),
+        staticmethod(lambda *a: (f" {gui_app.confirm_word().lower()} ", True)),
     )
     assert window._confirm_erase(FAKE_DISK) is True
 
@@ -471,7 +471,7 @@ def test_a_too_small_drive_never_reaches_the_confirmation(window, tmp_path, monk
     monkeypatch.setattr(
         gui_app.QInputDialogCompat,
         "get_text",
-        staticmethod(lambda *a: asked.append("asked") or (gui_app.CONFIRM_WORD, True)),
+        staticmethod(lambda *a: asked.append("asked") or (gui_app.confirm_word(), True)),
     )
     monkeypatch.setattr(gui_app.QMessageBox, "warning", staticmethod(lambda *a, **k: None))
     iso = tmp_path / "big.iso"
@@ -546,3 +546,225 @@ def test_a_mode_this_machine_cannot_run_is_refused_before_confirmation(
     fill_offline_form(window, username="Mario")
     with pytest.raises(BackendError, match="solo da Windows"):
         window.build_request()
+
+
+# ----------------------------------------------------------------------
+# The window's language (#18, #64)
+# ----------------------------------------------------------------------
+def record_dialogs(monkeypatch, answer=None) -> list[tuple[str, ...]]:
+    """Replace every dialog the window opens with one that writes down what it shows."""
+    shown: list[tuple[str, ...]] = []
+
+    def recorder(kind, result=None):
+        def fake(parent, *args, **kwargs):
+            shown.append((kind, *args))
+            return result
+        return staticmethod(fake)
+
+    for kind in ("information", "warning", "critical"):
+        monkeypatch.setattr(gui_app.QMessageBox, kind, recorder(kind))
+    monkeypatch.setattr(gui_app.QMessageBox, "question", recorder("question", answer))
+    monkeypatch.setattr(gui_app.QFileDialog, "getSaveFileName", recorder("save", ("", "")))
+    monkeypatch.setattr(gui_app.QFileDialog, "getOpenFileName", recorder("open", ("", "")))
+    return shown
+
+
+class RunningWorker:
+    def __init__(self):
+        self.cancelled = False
+
+    def isRunning(self):
+        return True
+
+    def cancel(self):
+        self.cancelled = True
+
+    def wait(self, milliseconds):
+        return True
+
+
+@pytest.fixture
+def english(monkeypatch):
+    """The interface in English, as INSTALL_OS_IN_USB_LANGUAGE=en gives it."""
+    from install_os_in_usb.core import i18n
+
+    monkeypatch.setenv(i18n.LANGUAGE_VARIABLE, "en")
+    assert i18n.install() == "en"
+
+
+@pytest.fixture
+def english_window(english, window):
+    # ``english`` runs first, so the window is built in English.
+    return window
+
+
+def test_the_erase_confirmation_in_italian_word_for_word(window, monkeypatch):
+    asked: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        gui_app.QInputDialogCompat,
+        "get_text",
+        staticmethod(lambda parent, title, label: asked.append((title, label)) or ("", False)),
+    )
+    assert window._confirm_erase(FAKE_DISK) is False
+    assert asked == [
+        (
+            "Conferma cancellazione",
+            "Il disco /dev/sdz (Test Drive, 64.0 GB) verrà cancellato completamente e tutti "
+            "i dati andranno persi.\n\nScrivi CANCELLA per continuare:",
+        )
+    ]
+    assert gui_app.confirm_word() == "CANCELLA"
+
+
+@pytest.mark.parametrize(
+    ("typed", "accepted"),
+    [("CANCELLA", True), (" cancella ", True), ("ERASE", False), ("CANCELLA!", False)],
+)
+def test_in_italian_only_the_italian_word_erases(window, monkeypatch, typed, accepted):
+    monkeypatch.setattr(
+        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: (typed, True))
+    )
+    assert window._confirm_erase(FAKE_DISK) is accepted
+
+
+@pytest.mark.parametrize(
+    ("typed", "accepted"),
+    [("ERASE", True), (" erase ", True), ("CANCELLA", False), ("", False)],
+)
+def test_in_english_the_word_shown_is_the_word_asked_for(
+    english_window, monkeypatch, typed, accepted
+):
+    asked: list[str] = []
+    monkeypatch.setattr(
+        gui_app.QInputDialogCompat,
+        "get_text",
+        staticmethod(lambda parent, title, label: asked.append(label) or (typed, True)),
+    )
+    assert english_window._confirm_erase(FAKE_DISK) is accepted
+    assert asked[0].endswith("\n\nType ERASE to continue:")
+    assert asked[0].startswith("The drive /dev/sdz (Test Drive, 64.0 GB) will be completely")
+
+
+def test_a_cancelled_confirmation_never_starts_in_english(english_window, fake_iso, monkeypatch):
+    monkeypatch.setattr(
+        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: ("CANCELLA", True))
+    )
+    english_window.iso_edit.setText(fake_iso)
+    english_window._start()
+    assert not english_window.running
+    assert "Installation cancelled before it started." in english_window.log.toPlainText()
+
+
+def test_the_cancel_and_close_questions_in_italian(window, monkeypatch):
+    shown = record_dialogs(monkeypatch, answer=gui_app.QMessageBox.StandardButton.Yes)
+    worker = RunningWorker()
+    window._worker = worker
+    window._cancel()
+    window.closeEvent(gui_app.QCloseEvent())
+    window._worker = None
+    assert shown == [
+        (
+            "question",
+            "Annullare?",
+            "Vuoi davvero interrompere l'installazione? "
+            "Il disco resterà in uno stato non avviabile.",
+        ),
+        (
+            "question",
+            "Installazione in corso",
+            "Un'installazione è ancora in corso. Chiudere adesso può lasciare il disco "
+            "inutilizzabile.\n\nVuoi interrompere e uscire?",
+        ),
+    ]
+    assert worker.cancelled
+    assert "Richiesta di annullamento inviata…" in window.log.toPlainText()
+
+
+def test_the_cancel_and_close_questions_in_english(english_window, monkeypatch):
+    shown = record_dialogs(monkeypatch, answer=gui_app.QMessageBox.StandardButton.No)
+    english_window._worker = RunningWorker()
+    english_window._cancel()
+    event = gui_app.QCloseEvent()
+    english_window.closeEvent(event)
+    english_window._worker = None
+    assert [entry[1] for entry in shown] == ["Cancel?", "Installation in progress"]
+    assert shown[1][2].endswith("\n\nDo you want to stop it and quit?")
+    assert not event.isAccepted()
+
+
+def test_the_save_log_dialogs_in_italian(window, tmp_path, monkeypatch):
+    shown = record_dialogs(monkeypatch)
+    monkeypatch.setattr(gui_app.vm, "qemu_binary", lambda: None)
+    window._save_log()
+    assert shown[0][0] == "save"
+    assert shown[0][1] == "Salva registro"
+    assert shown[0][3] == "Registro (*.log);;Tutti i file (*)"
+    target = tmp_path / "manca" / "registro.log"
+    monkeypatch.setattr(
+        gui_app.QFileDialog, "getSaveFileName", staticmethod(lambda *a: (str(target), ""))
+    )
+    window._save_log()
+    assert shown[1][:2] == ("warning", "Registro non salvato")
+    assert shown[1][2].startswith(f"Impossibile salvare {target}: ")
+
+
+def test_the_save_log_dialogs_in_english(english_window, tmp_path, monkeypatch):
+    shown = record_dialogs(monkeypatch)
+    monkeypatch.setattr(gui_app.vm, "qemu_binary", lambda: None)
+    english_window._save_log()
+    assert shown[0][1] == "Save log"
+    assert shown[0][3] == "Log (*.log);;All files (*)"
+    target = tmp_path / "saved.log"
+    monkeypatch.setattr(
+        gui_app.QFileDialog, "getSaveFileName", staticmethod(lambda *a: (str(target), ""))
+    )
+    english_window._save_log()
+    assert f"Log saved to {target}." in english_window.log.toPlainText()
+
+
+def test_success_and_failure_in_both_languages(window, monkeypatch):
+    shown = record_dialogs(monkeypatch)
+    window._on_success("fatto")
+    window._on_failure("disco occupato")
+    assert [entry[:2] for entry in shown] == [
+        ("information", "Completato"),
+        ("critical", "Installazione non riuscita"),
+    ]
+    from install_os_in_usb.core import i18n
+
+    i18n.install("en")
+    window._on_failure("drive busy")
+    assert shown[-1][:2] == ("critical", "Installation failed")
+    assert "ERROR: drive busy" in window.log.toPlainText()
+
+
+def test_the_window_is_in_english_when_english_is_chosen(english_window):
+    win = english_window
+    assert win.windowTitle() == f"Install OS in USB {gui_app.__version__} — BETA"
+    assert win.beta_banner.text().startswith(f"\u26a0  BETA VERSION {gui_app.__version__}")
+    assert "keep a backup" in win.beta_banner.text()
+    assert win.start_btn.text() == "Start installation"
+    assert win.save_log_btn.text() == "Save log…"
+    assert win.mode_combo.itemText(0) == "Virtual machine (any ISO)"
+    assert win.user_box.title() == "Settings for the installed system"
+    assert win.advanced_box.title() == "Advanced options"
+    assert "USB drives found: 1." in win.log.toPlainText()
+
+
+def test_an_english_window_has_no_italian_left(english_window):
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit
+
+    texts = [english_window.windowTitle()]
+    for widget in english_window.findChildren(gui_app.QWidget):
+        texts.append(widget.toolTip())
+        if isinstance(widget, (QLabel, QAbstractButton)):
+            texts.append(widget.text())
+        if isinstance(widget, QGroupBox):
+            texts.append(widget.title())
+        if isinstance(widget, QLineEdit):
+            texts.append(widget.placeholderText())
+        if isinstance(widget, QComboBox) and not widget.isEditable():
+            texts += [widget.itemText(i) for i in range(widget.count())]
+    words = " ".join(texts).lower()
+    for italian in ("disco", "modalità", "registro", "nome", "avvia", "macchina", "senza"):
+        assert italian not in words, italian
