@@ -222,11 +222,12 @@ jobs:
           from install_os_in_usb.backends import registry
           from install_os_in_usb.backends.base import InstallMode
 
+          # No catalog is loaded here, so the names are the English source text.
           missing = [
               f"{mode.value}: {requirement.name} ({requirement.detail})"
               for mode in (InstallMode.VM, InstallMode.LINUX_OFFLINE)
               for requirement in registry.missing_requirements(mode)
-              if requirement.name != "Accelerazione hardware"
+              if requirement.name != "Hardware acceleration"
           ]
           if shutil.which("pkexec") is None:
               missing.append("pkexec")
