@@ -574,6 +574,61 @@
     </message>
 </context>
 <context>
+    <name>unattend</name>
+    <message>
+        <source>Language not valid for Windows: {locale}. Write it with the country, like en_US.UTF-8 or en-US.</source>
+        <translation>Lingua non valida per Windows: {locale}. Scrivila con il paese, come it_IT.UTF-8 oppure it-IT.</translation>
+    </message>
+    <message>
+        <source>Windows has no time zone for {timezone}. Choose one with the same time, for example UTC, and correct it in Windows if needed.</source>
+        <translation>Windows non ha un fuso orario per {timezone}. Scegline uno con lo stesso orario, per esempio UTC, e correggilo in Windows se serve.</translation>
+    </message>
+    <message>
+        <source>Time zone not recognised: {timezone}. Did you mean {zones}?</source>
+        <translation>Fuso orario non riconosciuto: {timezone}. Forse intendevi {zones}.</translation>
+    </message>
+    <message>
+        <source>Time zone not recognised: {timezone}. Write it as Continent/City, like Europe/Rome or Asia/Kolkata.</source>
+        <translation>Fuso orario non riconosciuto: {timezone}. Scrivilo nella forma Continente/Città, come Europe/Rome o Asia/Kolkata.</translation>
+    </message>
+    <message>
+        <source>User name missing: offline mode creates an account.</source>
+        <translation>Nome utente mancante: la modalità offline crea un account.</translation>
+    </message>
+    <message>
+        <source>User name not valid for Windows: {name} (at most 20 characters, none of &quot; / \ [ ] : ; | = , + * ? &lt; &gt; @).</source>
+        <translation>Nome utente non valido per Windows: {name} (al massimo 20 caratteri, senza &quot; / \ [ ] : ; | = , + * ? &lt; &gt; @).</translation>
+    </message>
+    <message>
+        <source>User name reserved by Windows: {name}.</source>
+        <translation>Nome utente riservato da Windows: {name}.</translation>
+    </message>
+    <message>
+        <source>Computer name not valid for Windows: {name} (1 to 15 letters, digits or hyphens, not only digits).</source>
+        <translation>Nome del computer non valido per Windows: {name} (da 1 a 15 lettere, cifre o trattini, non solo cifre).</translation>
+    </message>
+    <message>
+        <source>Windows does not accept an account with the same name as the computer: change the computer name or the user name.</source>
+        <translation>Windows non accetta un account con lo stesso nome del computer: cambia il nome del computer o il nome utente.</translation>
+    </message>
+    <message>
+        <source>Full name not valid: no line breaks.</source>
+        <translation>Nome e cognome non validi: niente ritorni a capo.</translation>
+    </message>
+    <message>
+        <source>Full name not valid: it contains an invisible character that Windows cannot read. Type it by hand instead of pasting it.</source>
+        <translation>Nome e cognome non validi: contengono un carattere invisibile che Windows non riesce a leggere. Riscrivilo a mano invece di incollarlo.</translation>
+    </message>
+    <message>
+        <source>The password cannot contain line breaks.</source>
+        <translation>La password non può contenere ritorni a capo.</translation>
+    </message>
+    <message>
+        <source>Enter a password: Windows does not allow signing in over the network or remotely to an account without a password.</source>
+        <translation>Scrivi una password: Windows non permette di accedere da rete o da remoto a un account senza password.</translation>
+    </message>
+</context>
+<context>
     <name>unmount</name>
     <message>
         <source>Unsupported operating system: {system}</source>
@@ -777,6 +832,219 @@
     <message>
         <source>TPM 2.0 not available: the emulator did not start.</source>
         <translation>TPM 2.0 non disponibile: l&apos;emulatore non è partito.</translation>
+    </message>
+</context>
+<context>
+    <name>windows_offline</name>
+    <message>
+        <source>There are no free drive letters for the partitions.</source>
+        <translation>Non ci sono lettere di unità libere per le partizioni.</translation>
+    </message>
+    <message>
+        <source>The Windows image does not contain any edition.</source>
+        <translation>L&apos;immagine di Windows non contiene nessuna edizione.</translation>
+    </message>
+    <message>
+        <source>Edition &quot;{edition}&quot; not found. Available editions: {editions}.</source>
+        <translation>Edizione «{edition}» non trovata. Edizioni disponibili: {editions}.</translation>
+    </message>
+    <message>
+        <source>32-bit (x86) processors</source>
+        <translation>processori a 32 bit (x86)</translation>
+    </message>
+    <message>
+        <source>32-bit ARM processors</source>
+        <translation>processori ARM a 32 bit</translation>
+    </message>
+    <message>
+        <source>64-bit ARM (arm64) processors</source>
+        <translation>processori ARM a 64 bit (arm64)</translation>
+    </message>
+    <message>
+        <source>Itanium processors</source>
+        <translation>processori Itanium</translation>
+    </message>
+    <message>
+        <source>This Windows image is for {processors}. The program only prepares drives for 64-bit (x64) PCs: with any other architecture Windows would silently ignore the answer file, which means no local account and other PCs&apos; internal disks left online. Use a 64-bit (x64) Windows ISO.</source>
+        <translation>Questa immagine di Windows è per {processors}. Il programma prepara solo dischi per PC a 64 bit (x64): con un&apos;altra architettura Windows ignorerebbe in silenzio il file di risposte, quindi niente account locale e dischi interni degli altri PC lasciati online. Usa un&apos;ISO di Windows a 64 bit (x64).</translation>
+    </message>
+    <message>
+        <source>Could not read the list of editions: {error}</source>
+        <translation>Elenco delle edizioni illeggibile: {error}</translation>
+    </message>
+    <message>
+        <source>Could not read the edition details: {error}</source>
+        <translation>Dettagli dell&apos;edizione illeggibili: {error}</translation>
+    </message>
+    <message>
+        <source>processors of type {architecture}</source>
+        <translation>processori di tipo {architecture}</translation>
+    </message>
+    <message>
+        <source>This ISO holds a Windows image split into several files (install.swm), which is not supported yet. Use an original Microsoft ISO.</source>
+        <translation>Questa ISO contiene un&apos;immagine di Windows divisa in più file (install.swm), non ancora supportata. Usa un&apos;ISO originale Microsoft.</translation>
+    </message>
+    <message>
+        <source>This ISO does not hold a Windows installation (sources\install.wim or sources\install.esd). For other systems, use virtual machine mode.</source>
+        <translation>Questa ISO non contiene un&apos;installazione di Windows (sources\install.wim o sources\install.esd). Per altri sistemi usa la modalità macchina virtuale.</translation>
+    </message>
+    <message>
+        <source>No ISO file selected.</source>
+        <translation>Nessun file ISO selezionato.</translation>
+    </message>
+    <message>
+        <source>ISO file not found: {path}</source>
+        <translation>File ISO non trovato: {path}</translation>
+    </message>
+    <message>
+        <source>No USB drive selected.</source>
+        <translation>Nessun disco USB selezionato.</translation>
+    </message>
+    <message>
+        <source>Drive name not recognised: {device}</source>
+        <translation>Nome del disco non riconosciuto: {device}</translation>
+    </message>
+    <message>
+        <source>only works from Windows for now: from Linux, use virtual machine mode</source>
+        <translation>per ora funziona solo da Windows: da Linux usa la modalità macchina virtuale</translation>
+    </message>
+    <message>
+        <source>{tool} not found</source>
+        <translation>{tool} non trovato</translation>
+    </message>
+    <message>
+        <source>Administrator privileges</source>
+        <translation>Privilegi di amministratore</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>sì</translation>
+    </message>
+    <message>
+        <source>Offline Windows mode only works from Windows for now. From Linux, use &quot;Virtual machine&quot;.</source>
+        <translation>La modalità offline per Windows per ora funziona solo da Windows. Da Linux usa «Macchina virtuale».</translation>
+    </message>
+    <message>
+        <source>Offline Windows mode writes the drive with diskpart and DISM, so it needs administrator privileges. {hint}</source>
+        <translation>La modalità offline per Windows scrive il disco con diskpart e DISM, quindi servono i privilegi di amministratore. {hint}</translation>
+    </message>
+    <message>
+        <source>Installation cancelled.</source>
+        <translation>Installazione annullata.</translation>
+    </message>
+    <message>
+        <source>Checking the requirements…</source>
+        <translation>Controllo dei requisiti…</translation>
+    </message>
+    <message>
+        <source>Offline Windows mode only works from Windows for now. From Linux, use virtual machine mode.</source>
+        <translation>La modalità offline per Windows per ora funziona solo da Windows. Da Linux usa la modalità macchina virtuale.</translation>
+    </message>
+    <message>
+        <source>Missing requirements: {requirements}.</source>
+        <translation>Requisiti mancanti: {requirements}.</translation>
+    </message>
+    <message>
+        <source>Opening the ISO…</source>
+        <translation>Apertura della ISO…</translation>
+    </message>
+    <message>
+        <source>Reading the Windows editions…</source>
+        <translation>Lettura delle edizioni di Windows…</translation>
+    </message>
+    <message>
+        <source>Edition: {edition} (index {index}).</source>
+        <translation>Edizione: {edition} (indice {index}).</translation>
+    </message>
+    <message>
+        <source>Windows language: {language}.</source>
+        <translation>Lingua di Windows: {language}.</translation>
+    </message>
+    <message>
+        <source>Preparing the drive {device}…</source>
+        <translation>Preparazione del disco {device}…</translation>
+    </message>
+    <message>
+        <source>Creating the partitions (GPT: EFI, MSR, Windows)…</source>
+        <translation>Creazione delle partizioni (GPT: EFI, MSR, Windows)…</translation>
+    </message>
+    <message>
+        <source>Copying {edition} to the drive (the longest part)…</source>
+        <translation>Copia di {edition} sul disco (la parte più lunga)…</translation>
+    </message>
+    <message>
+        <source>Writing the answer file (account, language, time zone)…</source>
+        <translation>Scrittura del file di risposte (account, lingua, fuso orario)…</translation>
+    </message>
+    <message>
+        <source>Keeping other PCs&apos; internal disks offline (SAN policy)…</source>
+        <translation>Dischi interni degli altri PC offline (SAN policy)…</translation>
+    </message>
+    <message>
+        <source>Writing the UEFI boot files (bcdboot)…</source>
+        <translation>Scrittura dei file di avvio UEFI (bcdboot)…</translation>
+    </message>
+    <message>
+        <source>Checking that it boots on other PCs…</source>
+        <translation>Controllo dell&apos;avvio su altri PC…</translation>
+    </message>
+    <message>
+        <source>Writing the data still in memory to the drive…</source>
+        <translation>Scrittura dei dati rimasti in memoria sul disco…</translation>
+    </message>
+    <message>
+        <source>Cleaning up…</source>
+        <translation>Pulizia…</translation>
+    </message>
+    <message>
+        <source>Installation complete. At the first start Windows sets up the devices and creates the account: it can take a few minutes and a few restarts.</source>
+        <translation>Installazione completata. Al primo avvio Windows prepara i dispositivi e crea l&apos;account: può richiedere qualche minuto e alcuni riavvii.</translation>
+    </message>
+    <message>
+        <source>Could not run {command}: {error}</source>
+        <translation>Impossibile eseguire {command}: {error}</translation>
+    </message>
+    <message>
+        <source>The command {command} failed (code {code}).
+{output}</source>
+        <translation>Il comando {command} è fallito (codice {code}).
+{output}</translation>
+    </message>
+    <message>
+        <source>The command {command} failed (code {code}).</source>
+        <translation>Il comando {command} è fallito (codice {code}).</translation>
+    </message>
+    <message>
+        <source>Copying Windows to the drive: {percent}%</source>
+        <translation>Copia di Windows sul disco: {percent}%</translation>
+    </message>
+    <message>
+        <source>The ISO was opened but Windows did not give it a letter.</source>
+        <translation>La ISO è stata aperta ma Windows non le ha dato una lettera.</translation>
+    </message>
+    <message>
+        <source>Warning: DISM did not report the image&apos;s architecture. The program treats it as x64; if it is not, Windows will ignore the answer file (no local account, the internal disks of other PCs online).</source>
+        <translation>Attenzione: DISM non ha indicato l&apos;architettura dell&apos;immagine. Il programma la tratta come x64; se non lo è, Windows ignorerà il file di risposte (niente account locale, dischi interni degli altri PC online).</translation>
+    </message>
+    <message>
+        <source>Could not write {path}: {error}</source>
+        <translation>Impossibile scrivere {path}: {error}</translation>
+    </message>
+    <message>
+        <source>Warning: writing the cache failed ({error}). Before unplugging the drive, use &quot;Safely Remove Hardware&quot;.</source>
+        <translation>Attenzione: scrittura della cache non riuscita ({error}). Prima di scollegare il disco usa «Rimozione sicura dell&apos;hardware».</translation>
+    </message>
+    <message>
+        <source>Warning: the ISO is still open: {error}</source>
+        <translation>Attenzione: la ISO è rimasta aperta: {error}</translation>
+    </message>
+    <message>
+        <source>Warning: drive letters not removed: {error}</source>
+        <translation>Attenzione: lettere di unità non rimosse: {error}</translation>
+    </message>
+    <message>
+        <source>Warning: the letters {letters} are still assigned. They will go away when the drive is unplugged.</source>
+        <translation>Attenzione: restano assegnate le lettere {letters}. Spariranno scollegando il disco.</translation>
     </message>
 </context>
 </TS>

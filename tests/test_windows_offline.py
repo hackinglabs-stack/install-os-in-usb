@@ -21,6 +21,7 @@ from install_os_in_usb.backends.base import (
     Requirement,
     UserSettings,
 )
+from install_os_in_usb.core import i18n
 from install_os_in_usb.core.disks import Disk
 
 DEVICE = r"\\.\PhysicalDrive3"
@@ -841,3 +842,91 @@ def test_letters_still_assigned_after_cleanup_are_reported(orchestration, monkey
     )
     _, events = run_collecting(orchestration)
     assert any("restano assegnate le lettere S:" in text for _, text in events)
+
+
+# ----------------------------------------------------------------------
+# The messages in English (v0.5, #18).  The refusal of an image for another
+# architecture and the last line of a run are what keep a half-working drive
+# from being made or unplugged too early, so their Italian is pinned word for
+# word; the tool names stay the same in every language.
+# ----------------------------------------------------------------------
+def test_the_italian_architecture_refusal_reads_as_before():
+    with pytest.raises(BackendError) as refused:
+        wo.require_supported_architecture("arm64")
+    assert str(refused.value) == (
+        "Questa immagine di Windows è per processori ARM a 64 bit (arm64). Il programma "
+        "prepara solo dischi per PC a 64 bit (x64): con un'altra architettura Windows "
+        "ignorerebbe in silenzio il file di risposte, quindi niente account locale e "
+        "dischi interni degli altri PC lasciati online. Usa un'ISO di Windows a 64 bit "
+        "(x64)."
+    )
+
+
+@pytest.mark.parametrize(
+    ("architecture", "italian", "english"),
+    [
+        ("x86", "processori a 32 bit (x86)", "32-bit (x86) processors"),
+        ("arm", "processori ARM a 32 bit", "32-bit ARM processors"),
+        ("ia64", "processori Itanium", "Itanium processors"),
+        ("riscv", "processori di tipo riscv", "processors of type riscv"),
+    ],
+)
+def test_the_architecture_refusal_names_the_processors(architecture, italian, english):
+    for language, expected in (("it", italian), ("en", english)):
+        i18n.install(language)
+        with pytest.raises(BackendError) as refused:
+            wo.require_supported_architecture(architecture)
+        assert expected in str(refused.value)
+
+
+def test_the_italian_run_ends_as_before(orchestration):
+    _, events = run_collecting(orchestration)
+    assert events[-1] == (
+        100,
+        "Installazione completata. Al primo avvio Windows prepara i dispositivi e crea "
+        "l'account: può richiedere qualche minuto e alcuni riavvii.",
+    )
+
+
+def test_a_run_in_english(orchestration):
+    def files():
+        # The work directory is a new one on every run: compare by file name.
+        return {os.path.basename(path): text for path, text in orchestration["written"].items()}
+
+    _, italian_events = run_collecting(orchestration)
+    italian_files = files()
+    orchestration["written"].clear()
+    i18n.install("en")
+    _, events = run_collecting(orchestration)
+    texts = [text for _, text in events]
+    assert texts[0] == "Checking the requirements…"
+    assert "Edition: Windows 11 Pro (index 6)." in texts
+    assert "Copying Windows to the drive: 50%" in texts
+    assert events[-1] == (
+        100,
+        "Installation complete. At the first start Windows sets up the devices and "
+        "creates the account: it can take a few minutes and a few restarts.",
+    )
+    assert len(events) == len(italian_events)
+    # What goes on the drive does not depend on the program's language.
+    assert files() == italian_files
+    assert {"unattend.xml", "san_policy.xml", "diskpart.txt"} <= set(italian_files)
+
+
+def test_the_requirements_in_english(monkeypatch):
+    i18n.install("en")
+    monkeypatch.setattr(wo.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(wo.shutil, "which", lambda tool: None)
+    monkeypatch.setattr(wo.privileges, "is_elevated", lambda: True)
+    assert [(r.name, r.detail) for r in wo.check_requirements()] == [
+        ("Windows", "only works from Windows for now: from Linux, use virtual machine mode"),
+        ("diskpart", "diskpart not found"),
+        ("dism", "dism not found"),
+        ("bcdboot", "bcdboot not found"),
+        ("powershell", "powershell not found"),
+        ("Administrator privileges", "yes"),
+    ]
+    assert wo.host_problem() == (
+        'Offline Windows mode only works from Windows for now. From Linux, use "Virtual '
+        'machine".'
+    )

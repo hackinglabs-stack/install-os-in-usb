@@ -39,12 +39,15 @@ from xml.sax.saxutils import escape
 
 from install_os_in_usb.backends.base import BackendError, UserSettings
 from install_os_in_usb.backends.windows_zones import NO_WINDOWS_ZONE, WINDOWS_TIME_ZONES
+from install_os_in_usb.core.i18n import translate
 
 # OFFLINE_INTERNAL: internal disks offline, external disks and the boot disk
 # online (VDS_SAN_POLICY).
 SAN_POLICY_OFFLINE_INTERNAL = 4
 
 # Run during the specialize pass, as SYSTEM, before anyone has logged in.
+# The descriptions go into the answer file, not in front of the user, so they
+# stay out of the catalog: the file is the same whatever the program's language.
 PORTABILITY_COMMANDS: tuple[tuple[str, str], ...] = (
     (
         r'reg add "HKLM\SYSTEM\CurrentControlSet\Control\BitLocker" '
@@ -164,8 +167,11 @@ def windows_language(locale: str) -> str:
     match = _LANGUAGE_RE.fullmatch(name)
     if not match or (modifier and not _MODIFIER_RE.fullmatch(modifier)):
         raise BackendError(
-            f"Lingua non valida per Windows: {locale!r}. Scrivila con il paese, come "
-            "it_IT.UTF-8 oppure it-IT."
+            translate(
+                "unattend",
+                "Language not valid for Windows: {locale}. Write it with the country, like "
+                "en_US.UTF-8 or en-US.",
+            ).format(locale=repr(locale))
         )
     # A modifier Windows has no word for (glibc has a dozen) is left out
     # rather than refused: the language and the country are still right.
@@ -192,18 +198,29 @@ def windows_time_zone(timezone: str) -> str:
     if timezone in NO_WINDOWS_ZONE:
         # A real place, spelled right: a "did you mean" would be an insult.
         raise BackendError(
-            f"Windows non ha un fuso orario per {timezone}. Scegline uno con lo stesso "
-            "orario, per esempio UTC, e correggilo in Windows se serve."
+            translate(
+                "unattend",
+                "Windows has no time zone for {timezone}. Choose one with the same time, "
+                "for example UTC, and correct it in Windows if needed.",
+            ).format(timezone=timezone)
         )
     # Usually a typo or the wrong capitals: name what it probably was.
     by_lower = {name.lower(): name for name in WINDOWS_TIME_ZONES}
     close = difflib.get_close_matches(timezone.lower(), list(by_lower), n=3, cutoff=0.6)
-    hint = (
-        "Forse intendevi " + ", ".join(by_lower[name] for name in close) + "."
-        if close
-        else "Scrivilo nella forma Continente/Città, come Europe/Rome o Asia/Kolkata."
+    if close:
+        zones = ", ".join(by_lower[name] for name in close)
+        raise BackendError(
+            translate(
+                "unattend", "Time zone not recognised: {timezone}. Did you mean {zones}?"
+            ).format(timezone=repr(timezone), zones=zones)
+        )
+    raise BackendError(
+        translate(
+            "unattend",
+            "Time zone not recognised: {timezone}. Write it as Continent/City, like "
+            "Europe/Rome or Asia/Kolkata.",
+        ).format(timezone=repr(timezone))
     )
-    raise BackendError(f"Fuso orario non riconosciuto: {timezone!r}. {hint}")
 
 
 def computer_name(settings: UserSettings) -> str:
@@ -222,7 +239,9 @@ def validate_windows_settings(settings: UserSettings) -> None:
     """Raise :class:`BackendError` for settings Windows would refuse."""
     name = settings.username
     if not name:
-        raise BackendError("Nome utente mancante: la modalità offline crea un account.")
+        raise BackendError(
+            translate("unattend", "User name missing: offline mode creates an account.")
+        )
     if (
         len(name) > _MAX_ACCOUNT_LENGTH
         or any(c in _ACCOUNT_FORBIDDEN for c in name)
@@ -230,38 +249,55 @@ def validate_windows_settings(settings: UserSettings) -> None:
         or any(ord(c) < _FIRST_PRINTABLE for c in name)
     ):
         raise BackendError(
-            f"Nome utente non valido per Windows: {name} (al massimo 20 caratteri, "
-            'senza " / \\ [ ] : ; | = , + * ? < > @).'
+            translate(
+                "unattend",
+                "User name not valid for Windows: {name} (at most 20 characters, "
+                'none of " / \\ [ ] : ; | = , + * ? < > @).',
+            ).format(name=name)
         )
     if name.lower() in _RESERVED_ACCOUNTS:
-        raise BackendError(f"Nome utente riservato da Windows: {name}.")
+        raise BackendError(
+            translate("unattend", "User name reserved by Windows: {name}.").format(name=name)
+        )
     host = computer_name(settings)
     if not _COMPUTER_NAME_RE.fullmatch(host) or host.isdigit():
         raise BackendError(
-            f"Nome del computer non valido per Windows: {host} (da 1 a 15 lettere, "
-            "cifre o trattini, non solo cifre)."
+            translate(
+                "unattend",
+                "Computer name not valid for Windows: {name} (1 to 15 letters, digits "
+                "or hyphens, not only digits).",
+            ).format(name=host)
         )
     if host.lower() == name.lower():
         raise BackendError(
-            "Windows non accetta un account con lo stesso nome del computer: "
-            "cambia il nome del computer o il nome utente."
+            translate(
+                "unattend",
+                "Windows does not accept an account with the same name as the computer: "
+                "change the computer name or the user name.",
+            )
         )
     full_name = settings.full_name
     if any(c in full_name for c in "\r\n\t") or len(full_name) > _MAX_FULL_NAME_LENGTH:
-        raise BackendError("Nome e cognome non validi: niente ritorni a capo.")
+        raise BackendError(translate("unattend", "Full name not valid: no line breaks."))
     if xml_unsafe(full_name):
         # Word puts a vertical tab (U+000B) in the clipboard for Shift+Enter,
         # so "paste your name from a document" is the ordinary way to hit this.
         raise BackendError(
-            "Nome e cognome non validi: contengono un carattere invisibile che "
-            "Windows non riesce a leggere. Riscrivilo a mano invece di incollarlo."
+            translate(
+                "unattend",
+                "Full name not valid: it contains an invisible character that Windows "
+                "cannot read. Type it by hand instead of pasting it.",
+            )
         )
     if "\n" in settings.password or "\r" in settings.password:
-        raise BackendError("La password non può contenere ritorni a capo.")
+        raise BackendError(translate("unattend", "The password cannot contain line breaks."))
     if not settings.password:
         raise BackendError(
-            "Scrivi una password: Windows non permette di accedere da rete o da "
-            "remoto a un account senza password."
+            translate(
+                "unattend",
+                "Enter a password: Windows does not allow signing in over the network "
+                "or remotely to an account without a password.",
+            )
         )
     windows_language(settings.locale)
     windows_time_zone(settings.timezone)
