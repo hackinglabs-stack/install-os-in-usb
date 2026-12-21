@@ -6,6 +6,8 @@ Disk detection is faked: no test ever looks at real hardware.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from install_os_in_usb.backends.base import (
@@ -791,3 +793,20 @@ def test_qt_own_buttons_follow_the_interface_language(qapp):
 
 def test_a_missing_qt_catalog_is_not_an_error(qapp):
     assert gui_app.install_qt_translations(qapp, "xx") is False
+
+
+def test_qt_catalogs_are_also_looked_for_next_to_pyside6(qapp, monkeypatch, tmp_path):
+    # A frozen build may not tell Qt where it put its translations.
+    real = gui_app._qt_translation_folders()
+    monkeypatch.setattr(
+        gui_app, "_qt_translation_folders", lambda: [str(tmp_path), *real[1:]]
+    )
+    from PySide6.QtCore import QTranslator
+
+    try:
+        loaded = gui_app.install_qt_translations(qapp, "it")
+        assert loaded == any((Path(folder) / "qtbase_it.qm").is_file() for folder in real[1:])
+    finally:
+        for translator in qapp.findChildren(QTranslator):
+            qapp.removeTranslator(translator)
+            translator.deleteLater()

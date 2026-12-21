@@ -9,6 +9,7 @@ after the import.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo, Qt, QTranslator
 from PySide6.QtGui import QCloseEvent, QIcon, QPixmap
@@ -695,11 +696,28 @@ def install_qt_translations(app: QApplication, language: str | None = None) -> b
     if language == i18n.SOURCE_LANGUAGE:
         return False
     translator = QTranslator(app)
-    folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
-    if not translator.load(f"qtbase_{language}", folder):
+    name = f"qtbase_{language}"
+    if not any(translator.load(name, folder) for folder in _qt_translation_folders()):
         return False
     app.installTranslator(translator)
     return True
+
+
+def _qt_translation_folders() -> list[str]:
+    """Where Qt's own catalogs may be: Qt's answer first, then next to PySide6.
+
+    The PySide6 wheel keeps them in ``PySide6/Qt/translations`` on Linux and
+    ``PySide6/translations`` on Windows, and a frozen build may not tell Qt
+    where it put them; the extra places cost a failed lookup at most.
+    """
+    import PySide6
+
+    package = Path(PySide6.__file__).resolve().parent
+    return [
+        QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath),
+        str(package / "translations"),
+        str(package / "Qt" / "translations"),
+    ]
 
 
 def run(argv: list[str]) -> int:
