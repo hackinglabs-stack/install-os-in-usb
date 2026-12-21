@@ -1000,7 +1000,7 @@ def test_a_language_that_cannot_be_generated_is_a_warning_not_a_failure(
 
     def run_command(argv, stdin=None, forward=None):
         if any("locale-gen" in part for part in argv):
-            raise BackendError("La lingua xx non è tra quelle che questo sistema sa generare.")
+            raise BackendError("The language xx is not one this system can generate.")
         return original(argv, stdin, forward)
 
     monkeypatch.setattr(backend, "_run_command", run_command)

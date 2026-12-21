@@ -140,11 +140,13 @@ DRACUT_CONTENT = (
 # Rebuild the initramfs with whichever generator the image uses, and fail
 # loudly when there is none: an initramfs still carrying the live hooks
 # would boot into the live system, or not at all.  The message is part of a
-# shell script run inside the installed system, so it is not in the catalog.
+# shell script run inside the installed system, so it is not in the catalog:
+# like the output of the tools themselves, it is English in every language and
+# reaches the user only as the detail of an error that is translated.
 REGENERATE_INITRAMFS = (
     "if command -v dracut >/dev/null 2>&1; then dracut --force --regenerate-all; "
     "elif command -v update-initramfs >/dev/null 2>&1; then update-initramfs -u -k all; "
-    "else echo 'nessun generatore di initramfs (dracut o initramfs-tools)' >&2; exit 1; fi"
+    "else echo 'no initramfs generator (dracut or initramfs-tools)' >&2; exit 1; fi"
 )
 
 # ISO9660 directory record flag bit 7: file has additional extents (> 4 GiB).
@@ -475,8 +477,9 @@ def generate_locale_script(
     glibc compares them (:func:`_without_codeset`).
 
     The messages the script prints are part of the script, run inside the
-    installed system, and are not in the catalog; they reach the log only as
-    the output of a command that failed.
+    installed system, and are not in the catalog: like the output of
+    ``locale-gen`` itself they are English in every language, and they reach
+    the log only as the detail of a warning that is translated.
 
     The locale travels as ``$1``, never inside the script text, and is only
     ever compared as a whole string (``awk`` and ``grep -F``), so nothing in
@@ -488,7 +491,7 @@ norm=$2
 present() {{ locale -a 2>/dev/null | grep -Fqx -- "$norm"; }}
 if present; then exit 0; fi
 if [ ! -f {supported} ]; then
-  echo "Nel sistema manca {supported}: il pacchetto locales non è installato."
+  echo "{supported} is missing: the locales package is not installed."
   exit 2
 fi
 line=$(awk -v l="$loc" -v base="$3" -v cs="$4" '
@@ -497,7 +500,7 @@ line=$(awk -v l="$loc" -v base="$3" -v cs="$4" '
   cs != "" && alt == "" && $1 == base && n($2) == cs {{ alt = $0 }}
   END {{ if (!found && alt != "") print alt }}' {supported})
 if [ -z "$line" ]; then
-  echo "La lingua $loc non è tra quelle che questo sistema sa generare."
+  echo "The language $loc is not one this system can generate."
   exit 3
 fi
 if ! grep -Fqx -- "$line" {locale_gen} 2>/dev/null; then
@@ -515,7 +518,7 @@ else
   localedef -i "$(printf '%s' "$loc" | sed 's/[.][^@]*//')" -f "${{line#* }}" "$loc"
 fi
 if ! present; then
-  echo "La lingua $loc non risulta generata."
+  echo "The language $loc was not generated."
   exit 4
 fi
 """
