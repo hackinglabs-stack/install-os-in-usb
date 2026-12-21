@@ -49,6 +49,7 @@ from install_os_in_usb.backends.base import (
     Requirement,
 )
 from install_os_in_usb.core import disks, esp, fatimage, privileges, proc, unmount
+from install_os_in_usb.core.i18n import translate
 
 # Firmware images, in the order they should be tried, as (code, vars) PAIRS.
 # The two files must come from the same set: a 4 MiB code image needs a 4 MiB
@@ -290,19 +291,22 @@ def closing_message(check: esp.BootCheck) -> str:
     finished installation does, so the line is about the drive, not the run.
     """
     if check.bootable:
-        return (
-            "Macchina virtuale chiusa. Sul disco c'è un sistema che si avvia dal "
-            "percorso UEFI standard: se l'installazione è arrivata in fondo, il disco è "
-            "pronto."
+        return translate(
+            "vm",
+            "Virtual machine closed. The drive holds a system that starts from the "
+            "standard UEFI path: if the installation reached the end, the drive is "
+            "ready.",
         )
     if check.status in ("missing", "no-esp"):
-        return (
-            "Macchina virtuale chiusa. Sul disco non c'è un sistema avviabile: "
-            "l'installazione non risulta completata. Riavviala e portala fino in fondo."
+        return translate(
+            "vm",
+            "Virtual machine closed. The drive holds no bootable system: the "
+            "installation does not look finished. Start it again and take it to the end.",
         )
-    return (
-        "Macchina virtuale chiusa. I file di avvio non sono stati controllati (vedi "
-        "sopra): prova il disco su un PC prima di contarci."
+    return translate(
+        "vm",
+        "Virtual machine closed. The boot files were not checked (see above): try "
+        "the drive on a PC before relying on it.",
     )
 
 
@@ -314,31 +318,36 @@ def check_requirements() -> list[Requirement]:
     accel = accelerator()
     if tpm_supported():
         swtpm = find_swtpm()
-        tpm_detail = swtpm or "swtpm non trovato: Windows 11 richiederà il trucco del registro"
+        tpm_detail = swtpm or translate(
+            "vm", "swtpm not found: Windows 11 will need the registry workaround"
+        )
     else:
         swtpm = None
-        tpm_detail = "non disponibile su Windows: usa il trucco del registro"
+        tpm_detail = translate("vm", "not available on Windows: use the registry workaround")
+    # "QEMU", "Secure Boot (OVMF)" and "TPM 2.0 (swtpm)" are names, the same
+    # in every language, so they do not go through the catalog.
     return [
         Requirement(
             name="QEMU",
             found=qemu is not None,
-            detail=qemu or "qemu-system-x86_64 non trovato nel PATH",
+            detail=qemu or translate("vm", "qemu-system-x86_64 not found in PATH"),
         ),
         Requirement(
-            name="Firmware UEFI (OVMF)",
+            name=translate("vm", "UEFI firmware (OVMF)"),
             found=code is not None,
-            detail=code or "nessuna coppia di immagini OVMF (codice + variabili) trovata",
+            detail=code
+            or translate("vm", "no pair of OVMF images (code + variables) found"),
         ),
         Requirement(
-            name="Variabili UEFI (OVMF VARS)",
+            name=translate("vm", "UEFI variables (OVMF VARS)"),
             found=vars_file is not None,
-            detail=vars_file or "nessuna immagine OVMF_VARS abbinata al codice",
+            detail=vars_file or translate("vm", "no OVMF_VARS image matching the code"),
         ),
         Requirement(
             name="Secure Boot (OVMF)",
             found=secure_code is not None,
             detail=secure_code
-            or "nessuna coppia di immagini OVMF con Secure Boot trovata",
+            or translate("vm", "no pair of OVMF images with Secure Boot found"),
             optional=True,
         ),
         Requirement(
@@ -348,7 +357,7 @@ def check_requirements() -> list[Requirement]:
             optional=True,
         ),
         Requirement(
-            name="Accelerazione hardware",
+            name=translate("vm", "Hardware acceleration"),
             found=accel != "tcg",
             detail=accel,
         ),
@@ -363,20 +372,24 @@ def missing_requirements() -> list[Requirement]:
 def validate_request(request: InstallRequest) -> None:
     """Raise :class:`BackendError` when the request cannot be carried out."""
     if not request.iso_path:
-        raise BackendError("Nessun file ISO selezionato.")
+        raise BackendError(translate("vm", "No ISO file selected."))
     if not Path(request.iso_path).is_file():
-        raise BackendError(f"File ISO non trovato: {request.iso_path}")
+        raise BackendError(
+            translate("vm", "ISO file not found: {path}").format(path=request.iso_path)
+        )
     if not request.disk_device:
-        raise BackendError("Nessun disco USB selezionato.")
+        raise BackendError(translate("vm", "No USB drive selected."))
     if not (MIN_MEMORY_MB <= request.memory_mb <= MAX_MEMORY_MB):
         raise BackendError(
-            f"Memoria non valida: {request.memory_mb} MB "
-            f"(ammessi da {MIN_MEMORY_MB} a {MAX_MEMORY_MB})."
+            translate(
+                "vm", "Invalid memory: {memory} MB (allowed from {minimum} to {maximum})."
+            ).format(memory=request.memory_mb, minimum=MIN_MEMORY_MB, maximum=MAX_MEMORY_MB)
         )
     if not (MIN_CPUS <= request.cpus <= MAX_CPUS):
         raise BackendError(
-            f"Numero di CPU non valido: {request.cpus} "
-            f"(ammessi da {MIN_CPUS} a {MAX_CPUS})."
+            translate(
+                "vm", "Invalid number of CPUs: {cpus} (allowed from {minimum} to {maximum})."
+            ).format(cpus=request.cpus, minimum=MIN_CPUS, maximum=MAX_CPUS)
         )
 
 
@@ -536,21 +549,32 @@ class VmBackend:
             progress(None, line)
 
     def _run(self, request: InstallRequest, progress: ProgressCallback) -> int:
-        progress(0, "Controllo dei requisiti…")
+        progress(0, translate("vm", "Checking the requirements…"))
         validate_request(request)
 
         if qemu_binary() is None:
             raise BackendError(
-                "QEMU non è installato. Su Debian/Ubuntu: "
-                "sudo apt install qemu-system-x86 ovmf"
+                translate(
+                    "vm",
+                    "QEMU is not installed. On Debian/Ubuntu: "
+                    "sudo apt install qemu-system-x86 ovmf",
+                )
             )
 
         ovmf_code, ovmf_vars_template = self._select_firmware(request, progress)
         if accelerator() == "tcg":
-            progress(None, "Attenzione: accelerazione hardware non disponibile, "
-                           "l'installazione sarà molto lenta.")
+            progress(
+                None,
+                translate(
+                    "vm",
+                    "Warning: hardware acceleration is not available, the installation "
+                    "will be very slow.",
+                ),
+            )
 
-        progress(10, f"Preparazione del disco {request.disk_device}…")
+        progress(
+            10, translate("vm", "Preparing the drive {device}…").format(device=request.disk_device)
+        )
         disks.ensure_unchanged(request.disk_device, request.expected_disk)
         # Remembered before the call: on Windows release_disk() can take the
         # disk offline and then fail on its second step, and a disk left
@@ -582,18 +606,22 @@ class VmBackend:
             answers_image,
         )
         elevated = privileges.elevate_command(command)
-        progress(20, "Avvio della macchina virtuale…")
-        progress(None, "Comando: " + " ".join(elevated))
-        progress(None, "Completa l'installazione nella finestra della macchina virtuale.")
+        progress(20, translate("vm", "Starting the virtual machine…"))
+        progress(None, translate("vm", "Command: {command}").format(command=" ".join(elevated)))
+        progress(
+            None, translate("vm", "Complete the installation in the virtual machine's window.")
+        )
 
         self._process = self._launch_qemu(elevated)
 
-        progress(30, "Installazione in corso nella macchina virtuale…")
+        progress(30, translate("vm", "Installing in the virtual machine…"))
         try:
             assert self._process.stdout is not None
             for raw_line in self._process.stdout:
                 line = raw_line.rstrip()
                 if line:
+                    # Not translated: the window hides lines that start with
+                    # "QEMU: " unless the detailed log is ticked.
                     progress(None, f"QEMU: {line}")
             code = self._process.wait()
         finally:
@@ -602,20 +630,24 @@ class VmBackend:
             self._restore_disk(progress)
 
         if self._cancelled:
-            progress(100, "Installazione annullata.")
+            progress(100, translate("vm", "Installation cancelled."))
             return code
         if code != 0:
             raise BackendError(
-                f"QEMU è terminato con codice {code}. "
-                "Controlla il registro qui sopra per i dettagli."
+                translate(
+                    "vm", "QEMU exited with code {code}. Check the log above for details."
+                ).format(code=code)
             )
         # QEMU exiting with 0 means the window was closed, not that anything
         # was installed: the program cannot see inside the virtual machine.
         # So this reports what is on the drive now, and claims no more.
         progress(
             95,
-            "Macchina virtuale chiusa. Controllo dei file di avvio che ci sono ora sul "
-            "disco (il programma non può sapere se l'installazione è arrivata in fondo)…",
+            translate(
+                "vm",
+                "Virtual machine closed. Checking the boot files that are on the drive "
+                "now (the program cannot know whether the installation reached the end)…",
+            ),
         )
         check = self._check_boot_files(request)
         for line in check.lines:
@@ -633,7 +665,8 @@ class VmBackend:
         try:
             disks.ensure_unchanged(request.disk_device, request.expected_disk)
         except BackendError as exc:
-            return esp.BootCheck("failed", (f"Controllo dei file di avvio saltato: {exc}",))
+            line = translate("vm", "Boot file check skipped: {error}").format(error=exc)
+            return esp.BootCheck("failed", (line,))
         return esp.check_fallback_loader(request.disk_device)
 
     def _prepare_answers(self, request: InstallRequest, progress: ProgressCallback) -> str | None:
@@ -643,21 +676,27 @@ class VmBackend:
             # without the file, and nothing else would ever show it.
             progress(
                 None,
-                "Nessun file di risposte aggiunto: la ISO non è stata riconosciuta come "
-                "Windows. Se invece lo è (un'immagine rimasterizzata, con un'etichetta "
-                "diversa dal solito), senza quel file la cifratura del dispositivo può "
-                "legare BitLocker al TPM emulato, e su un altro PC Windows chiederebbe "
-                "una chiave di ripristino che non esiste: disattiva la cifratura del "
-                "dispositivo in Windows prima di spostare il disco.",
+                translate(
+                    "vm",
+                    "No answer file added: the ISO was not recognised as Windows. If it "
+                    "is (a re-mastered image, with an unusual label), without that file "
+                    "Device Encryption can seal BitLocker to the emulated TPM, and on "
+                    "another PC Windows would ask for a recovery key that does not "
+                    "exist: turn Device Encryption off in Windows before moving the "
+                    "drive.",
+                ),
             )
             return None
         other = other_architecture(request.iso_path)
         if other:
             progress(
                 None,
-                f"Attenzione: dall'etichetta questa ISO di Windows è per un'altra "
-                f"architettura ({other}). La macchina virtuale è un PC x64: "
-                "l'installazione con ogni probabilità non partirà. Usa un'ISO x64.",
+                translate(
+                    "vm",
+                    "Warning: judging by its label, this Windows ISO is for another "
+                    "architecture ({architecture}). The virtual machine is an x64 PC: "
+                    "the installation will most likely not start. Use an x64 ISO.",
+                ).format(architecture=other),
             )
         assert self._workdir is not None
         path = os.path.join(self._workdir, "answers.img")
@@ -666,9 +705,12 @@ class VmBackend:
         )
         progress(
             None,
-            "ISO di Windows: aggiungo un file di risposte che evita la cifratura "
-            "BitLocker legata al TPM emulato, spegne l'ibernazione e lascia offline "
-            "i dischi interni degli altri PC. Le domande dell'installazione restano.",
+            translate(
+                "vm",
+                "Windows ISO: adding an answer file that keeps BitLocker from being "
+                "sealed to the emulated TPM, turns hibernation off and keeps other PCs' "
+                "internal disks offline. Setup still asks its questions.",
+            ),
         )
         return path
 
@@ -688,16 +730,21 @@ class VmBackend:
         if code is None:
             if request.secure_boot:
                 raise BackendError(
-                    "Firmware UEFI con Secure Boot non trovato. Su Debian/Ubuntu: "
-                    "sudo apt install ovmf. In alternativa togli la spunta a "
-                    "Secure Boot nelle opzioni avanzate."
+                    translate(
+                        "vm",
+                        "UEFI firmware with Secure Boot not found. On Debian/Ubuntu: "
+                        "sudo apt install ovmf. Otherwise untick Secure Boot in the "
+                        "advanced options.",
+                    )
                 )
             raise BackendError(
-                "Firmware UEFI (OVMF) non trovato. Su Debian/Ubuntu: "
-                "sudo apt install ovmf"
+                translate(
+                    "vm",
+                    "UEFI firmware (OVMF) not found. On Debian/Ubuntu: sudo apt install ovmf",
+                )
             )
         if request.secure_boot:
-            progress(None, f"Secure Boot attivo, firmware: {code}")
+            progress(None, translate("vm", "Secure Boot on, firmware: {path}").format(path=code))
         return code, variables
 
     @staticmethod
@@ -716,7 +763,9 @@ class VmBackend:
                 creationflags=proc.no_window_flags(),
             )
         except OSError as exc:
-            raise BackendError(f"Impossibile avviare QEMU: {exc}") from exc
+            raise BackendError(
+                translate("vm", "Could not start QEMU: {error}").format(error=exc)
+            ) from exc
 
     def _prepare_tpm(self, progress: ProgressCallback) -> str | None:
         """Start swtpm if available and return its per-run socket path.
@@ -731,7 +780,7 @@ class VmBackend:
         binary = find_swtpm()
         if binary is None:
             return None
-        progress(15, "Preparazione del TPM 2.0…")
+        progress(15, translate("vm", "Preparing the TPM 2.0…"))
         assert self._workdir is not None
         return self._start_swtpm(binary, self._workdir, progress)
 
@@ -768,7 +817,7 @@ class VmBackend:
                 creationflags=proc.no_window_flags(),
             )
         except OSError as exc:
-            progress(None, f"TPM 2.0 non avviato: {exc}")
+            progress(None, translate("vm", "TPM 2.0 not started: {error}").format(error=exc))
             return None
         self._swtpm_socket = socket_path
         self._wait_for_swtpm_socket(socket_path)
@@ -778,7 +827,9 @@ class VmBackend:
             self._stop_process(self._swtpm_process)
             self._swtpm_process = None
             self._remove_swtpm_socket()
-            progress(None, "TPM 2.0 non disponibile: l'emulatore non è partito.")
+            progress(
+                None, translate("vm", "TPM 2.0 not available: the emulator did not start.")
+            )
             return None
         return socket_path
 

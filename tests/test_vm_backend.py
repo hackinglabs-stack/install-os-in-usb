@@ -11,6 +11,7 @@ from isoimage import build_iso
 
 from install_os_in_usb.backends import linux_offline, vm
 from install_os_in_usb.backends.base import BackendError, InstallMode, InstallRequest
+from install_os_in_usb.core import i18n
 
 
 def make_request(iso: str, **kwargs) -> InstallRequest:
@@ -1084,3 +1085,82 @@ def test_the_boot_files_are_not_touched_if_the_drive_changed_meanwhile(
     patched_vm.run(make_request(fake_iso, expected_disk=picked), lambda p, m: messages.append(m))
     assert checked == []
     assert any("Controllo dei file di avvio saltato" in m for m in messages)
+
+
+# ----------------------------------------------------------------------
+# The messages in English (v0.5, #18).  The last line of a run is the one
+# that tells the user whether the drive is ready, so its Italian is pinned
+# word for word: moving the messages to English must not change it.
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("status", "language", "expected"),
+    [
+        (
+            "ok",
+            "it",
+            "Macchina virtuale chiusa. Sul disco c'è un sistema che si avvia dal percorso "
+            "UEFI standard: se l'installazione è arrivata in fondo, il disco è pronto.",
+        ),
+        (
+            "missing",
+            "it",
+            "Macchina virtuale chiusa. Sul disco non c'è un sistema avviabile: "
+            "l'installazione non risulta completata. Riavviala e portala fino in fondo.",
+        ),
+        (
+            "failed",
+            "it",
+            "Macchina virtuale chiusa. I file di avvio non sono stati controllati (vedi "
+            "sopra): prova il disco su un PC prima di contarci.",
+        ),
+        (
+            "repaired",
+            "en",
+            "Virtual machine closed. The drive holds a system that starts from the "
+            "standard UEFI path: if the installation reached the end, the drive is ready.",
+        ),
+        (
+            "no-esp",
+            "en",
+            "Virtual machine closed. The drive holds no bootable system: the installation "
+            "does not look finished. Start it again and take it to the end.",
+        ),
+    ],
+)
+def test_the_closing_message_in_each_language(status, language, expected):
+    i18n.install(language)
+    assert vm.closing_message(vm.esp.BootCheck(status)) == expected
+
+
+def test_a_refused_request_in_english(fake_iso):
+    i18n.install("en")
+    with pytest.raises(BackendError) as raised:
+        vm.validate_request(make_request(fake_iso, memory_mb=100))
+    assert str(raised.value) == "Invalid memory: 100 MB (allowed from 2048 to 65536)."
+
+
+def test_the_requirements_in_english(monkeypatch):
+    i18n.install("en")
+    monkeypatch.setattr(vm, "qemu_binary", lambda: None)
+    monkeypatch.setattr(vm, "find_ovmf", lambda *a, **k: (None, None))
+    monkeypatch.setattr(vm, "tpm_supported", lambda: False)
+    monkeypatch.setattr(vm, "accelerator", lambda: "tcg")
+    assert [(r.name, r.detail) for r in vm.check_requirements()] == [
+        ("QEMU", "qemu-system-x86_64 not found in PATH"),
+        ("UEFI firmware (OVMF)", "no pair of OVMF images (code + variables) found"),
+        ("UEFI variables (OVMF VARS)", "no OVMF_VARS image matching the code"),
+        ("Secure Boot (OVMF)", "no pair of OVMF images with Secure Boot found"),
+        ("TPM 2.0 (swtpm)", "not available on Windows: use the registry workaround"),
+        ("Hardware acceleration", "tcg"),
+    ]
+
+
+def test_qemu_output_keeps_its_untranslated_prefix(patched_vm, monkeypatch, fake_iso):
+    # The window hides lines starting with "QEMU: " unless the detailed log is
+    # ticked, so that prefix must stay the same in every language.
+    i18n.install("en")
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess(["boot ok"]))
+    lines: list[str] = []
+    patched_vm.run(make_request(fake_iso), lambda p, m: lines.append(m))
+    assert "QEMU: boot ok" in lines
+    assert "Starting the virtual machine…" in lines

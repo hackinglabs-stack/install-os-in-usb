@@ -315,4 +315,163 @@
         <translation>Disco {number} rimesso online.</translation>
     </message>
 </context>
+<context>
+    <name>vm</name>
+    <message>
+        <source>Virtual machine closed. The drive holds a system that starts from the standard UEFI path: if the installation reached the end, the drive is ready.</source>
+        <translation>Macchina virtuale chiusa. Sul disco c&apos;è un sistema che si avvia dal percorso UEFI standard: se l&apos;installazione è arrivata in fondo, il disco è pronto.</translation>
+    </message>
+    <message>
+        <source>Virtual machine closed. The drive holds no bootable system: the installation does not look finished. Start it again and take it to the end.</source>
+        <translation>Macchina virtuale chiusa. Sul disco non c&apos;è un sistema avviabile: l&apos;installazione non risulta completata. Riavviala e portala fino in fondo.</translation>
+    </message>
+    <message>
+        <source>Virtual machine closed. The boot files were not checked (see above): try the drive on a PC before relying on it.</source>
+        <translation>Macchina virtuale chiusa. I file di avvio non sono stati controllati (vedi sopra): prova il disco su un PC prima di contarci.</translation>
+    </message>
+    <message>
+        <source>swtpm not found: Windows 11 will need the registry workaround</source>
+        <translation>swtpm non trovato: Windows 11 richiederà il trucco del registro</translation>
+    </message>
+    <message>
+        <source>not available on Windows: use the registry workaround</source>
+        <translation>non disponibile su Windows: usa il trucco del registro</translation>
+    </message>
+    <message>
+        <source>qemu-system-x86_64 not found in PATH</source>
+        <translation>qemu-system-x86_64 non trovato nel PATH</translation>
+    </message>
+    <message>
+        <source>UEFI firmware (OVMF)</source>
+        <translation>Firmware UEFI (OVMF)</translation>
+    </message>
+    <message>
+        <source>no pair of OVMF images (code + variables) found</source>
+        <translation>nessuna coppia di immagini OVMF (codice + variabili) trovata</translation>
+    </message>
+    <message>
+        <source>UEFI variables (OVMF VARS)</source>
+        <translation>Variabili UEFI (OVMF VARS)</translation>
+    </message>
+    <message>
+        <source>no OVMF_VARS image matching the code</source>
+        <translation>nessuna immagine OVMF_VARS abbinata al codice</translation>
+    </message>
+    <message>
+        <source>no pair of OVMF images with Secure Boot found</source>
+        <translation>nessuna coppia di immagini OVMF con Secure Boot trovata</translation>
+    </message>
+    <message>
+        <source>Hardware acceleration</source>
+        <translation>Accelerazione hardware</translation>
+    </message>
+    <message>
+        <source>No ISO file selected.</source>
+        <translation>Nessun file ISO selezionato.</translation>
+    </message>
+    <message>
+        <source>ISO file not found: {path}</source>
+        <translation>File ISO non trovato: {path}</translation>
+    </message>
+    <message>
+        <source>No USB drive selected.</source>
+        <translation>Nessun disco USB selezionato.</translation>
+    </message>
+    <message>
+        <source>Invalid memory: {memory} MB (allowed from {minimum} to {maximum}).</source>
+        <translation>Memoria non valida: {memory} MB (ammessi da {minimum} a {maximum}).</translation>
+    </message>
+    <message>
+        <source>Invalid number of CPUs: {cpus} (allowed from {minimum} to {maximum}).</source>
+        <translation>Numero di CPU non valido: {cpus} (ammessi da {minimum} a {maximum}).</translation>
+    </message>
+    <message>
+        <source>Checking the requirements…</source>
+        <translation>Controllo dei requisiti…</translation>
+    </message>
+    <message>
+        <source>QEMU is not installed. On Debian/Ubuntu: sudo apt install qemu-system-x86 ovmf</source>
+        <translation>QEMU non è installato. Su Debian/Ubuntu: sudo apt install qemu-system-x86 ovmf</translation>
+    </message>
+    <message>
+        <source>Warning: hardware acceleration is not available, the installation will be very slow.</source>
+        <translation>Attenzione: accelerazione hardware non disponibile, l&apos;installazione sarà molto lenta.</translation>
+    </message>
+    <message>
+        <source>Preparing the drive {device}…</source>
+        <translation>Preparazione del disco {device}…</translation>
+    </message>
+    <message>
+        <source>Starting the virtual machine…</source>
+        <translation>Avvio della macchina virtuale…</translation>
+    </message>
+    <message>
+        <source>Command: {command}</source>
+        <translation>Comando: {command}</translation>
+    </message>
+    <message>
+        <source>Complete the installation in the virtual machine&apos;s window.</source>
+        <translation>Completa l&apos;installazione nella finestra della macchina virtuale.</translation>
+    </message>
+    <message>
+        <source>Installing in the virtual machine…</source>
+        <translation>Installazione in corso nella macchina virtuale…</translation>
+    </message>
+    <message>
+        <source>Installation cancelled.</source>
+        <translation>Installazione annullata.</translation>
+    </message>
+    <message>
+        <source>QEMU exited with code {code}. Check the log above for details.</source>
+        <translation>QEMU è terminato con codice {code}. Controlla il registro qui sopra per i dettagli.</translation>
+    </message>
+    <message>
+        <source>Virtual machine closed. Checking the boot files that are on the drive now (the program cannot know whether the installation reached the end)…</source>
+        <translation>Macchina virtuale chiusa. Controllo dei file di avvio che ci sono ora sul disco (il programma non può sapere se l&apos;installazione è arrivata in fondo)…</translation>
+    </message>
+    <message>
+        <source>Boot file check skipped: {error}</source>
+        <translation>Controllo dei file di avvio saltato: {error}</translation>
+    </message>
+    <message>
+        <source>No answer file added: the ISO was not recognised as Windows. If it is (a re-mastered image, with an unusual label), without that file Device Encryption can seal BitLocker to the emulated TPM, and on another PC Windows would ask for a recovery key that does not exist: turn Device Encryption off in Windows before moving the drive.</source>
+        <translation>Nessun file di risposte aggiunto: la ISO non è stata riconosciuta come Windows. Se invece lo è (un&apos;immagine rimasterizzata, con un&apos;etichetta diversa dal solito), senza quel file la cifratura del dispositivo può legare BitLocker al TPM emulato, e su un altro PC Windows chiederebbe una chiave di ripristino che non esiste: disattiva la cifratura del dispositivo in Windows prima di spostare il disco.</translation>
+    </message>
+    <message>
+        <source>Warning: judging by its label, this Windows ISO is for another architecture ({architecture}). The virtual machine is an x64 PC: the installation will most likely not start. Use an x64 ISO.</source>
+        <translation>Attenzione: dall&apos;etichetta questa ISO di Windows è per un&apos;altra architettura ({architecture}). La macchina virtuale è un PC x64: l&apos;installazione con ogni probabilità non partirà. Usa un&apos;ISO x64.</translation>
+    </message>
+    <message>
+        <source>Windows ISO: adding an answer file that keeps BitLocker from being sealed to the emulated TPM, turns hibernation off and keeps other PCs&apos; internal disks offline. Setup still asks its questions.</source>
+        <translation>ISO di Windows: aggiungo un file di risposte che evita la cifratura BitLocker legata al TPM emulato, spegne l&apos;ibernazione e lascia offline i dischi interni degli altri PC. Le domande dell&apos;installazione restano.</translation>
+    </message>
+    <message>
+        <source>UEFI firmware with Secure Boot not found. On Debian/Ubuntu: sudo apt install ovmf. Otherwise untick Secure Boot in the advanced options.</source>
+        <translation>Firmware UEFI con Secure Boot non trovato. Su Debian/Ubuntu: sudo apt install ovmf. In alternativa togli la spunta a Secure Boot nelle opzioni avanzate.</translation>
+    </message>
+    <message>
+        <source>UEFI firmware (OVMF) not found. On Debian/Ubuntu: sudo apt install ovmf</source>
+        <translation>Firmware UEFI (OVMF) non trovato. Su Debian/Ubuntu: sudo apt install ovmf</translation>
+    </message>
+    <message>
+        <source>Secure Boot on, firmware: {path}</source>
+        <translation>Secure Boot attivo, firmware: {path}</translation>
+    </message>
+    <message>
+        <source>Could not start QEMU: {error}</source>
+        <translation>Impossibile avviare QEMU: {error}</translation>
+    </message>
+    <message>
+        <source>Preparing the TPM 2.0…</source>
+        <translation>Preparazione del TPM 2.0…</translation>
+    </message>
+    <message>
+        <source>TPM 2.0 not started: {error}</source>
+        <translation>TPM 2.0 non avviato: {error}</translation>
+    </message>
+    <message>
+        <source>TPM 2.0 not available: the emulator did not start.</source>
+        <translation>TPM 2.0 non disponibile: l&apos;emulatore non è partito.</translation>
+    </message>
+</context>
 </TS>
