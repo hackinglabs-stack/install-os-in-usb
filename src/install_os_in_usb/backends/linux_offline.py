@@ -60,6 +60,7 @@ from install_os_in_usb.backends.base import (
     UserSettings,
 )
 from install_os_in_usb.core import disks, esp, privileges, proc, unmount
+from install_os_in_usb.core.i18n import translate
 
 # The ISO9660 logical sector size.  Every extent address is in these units.
 SECTOR_SIZE = 2048
@@ -138,7 +139,8 @@ DRACUT_CONTENT = (
 
 # Rebuild the initramfs with whichever generator the image uses, and fail
 # loudly when there is none: an initramfs still carrying the live hooks
-# would boot into the live system, or not at all.
+# would boot into the live system, or not at all.  The message is part of a
+# shell script run inside the installed system, so it is not in the catalog.
 REGENERATE_INITRAMFS = (
     "if command -v dracut >/dev/null 2>&1; then dracut --force --regenerate-all; "
     "elif command -v update-initramfs >/dev/null 2>&1; then update-initramfs -u -k all; "
@@ -227,7 +229,10 @@ def _walk_iso_directory(
             if (flags & _ISO_FLAG_MULTI_EXTENT) or path in files:
                 if strict:
                     raise BackendError(
-                        f"File multi-extent non supportato nella ISO (> 4 GiB): {path}"
+                        translate(
+                            "linux_offline",
+                            "Multi-extent file not supported in the ISO (> 4 GiB): {path}",
+                        ).format(path=path)
                     )
                 files.setdefault(path, (child_extent, child_size))
                 continue
@@ -240,15 +245,25 @@ def _read_iso_tree(iso_path: str | Path, strict: bool) -> dict[str, tuple[int, i
             handle.seek(16 * SECTOR_SIZE)
             descriptor = handle.read(SECTOR_SIZE)
             if descriptor[1:6] != b"CD001":
-                raise BackendError(f"Non è un'immagine ISO9660 valida: {iso_path}")
+                raise BackendError(
+                    translate("linux_offline", "Not a valid ISO9660 image: {path}").format(
+                        path=iso_path
+                    )
+                )
             root = _directory_record(descriptor, 156)
             if root is None:
-                raise BackendError(f"ISO senza directory principale: {iso_path}")
+                raise BackendError(
+                    translate("linux_offline", "ISO without a root directory: {path}").format(
+                        path=iso_path
+                    )
+                )
             _, extent, size, _ = root
             files: dict[str, tuple[int, int]] = {}
             _walk_iso_directory(handle, (extent, size), "", files, strict)
     except OSError as exc:
-        raise BackendError(f"Impossibile aprire la ISO: {exc}") from exc
+        raise BackendError(
+            translate("linux_offline", "Could not open the ISO: {error}").format(error=exc)
+        ) from exc
     return files
 
 
@@ -303,7 +318,9 @@ def extract_iso_file(
         index = iso_index(iso_path)
     record = index.get(entry.strip("/").lower())
     if record is None:
-        raise BackendError(f"File non trovato nella ISO: {entry}")
+        raise BackendError(
+            translate("linux_offline", "File not found in the ISO: {entry}").format(entry=entry)
+        )
     extent, size = record
     copied = 0
     try:
@@ -312,13 +329,21 @@ def extract_iso_file(
             while copied < size:
                 chunk = source.read(min(_READ_CHUNK, size - copied))
                 if not chunk:
-                    raise BackendError(f"ISO troncata durante l'estrazione di {entry}")
+                    raise BackendError(
+                        translate(
+                            "linux_offline", "ISO truncated while extracting {entry}"
+                        ).format(entry=entry)
+                    )
                 target.write(chunk)
                 copied += len(chunk)
                 if on_chunk is not None:
                     on_chunk(copied, size)
     except OSError as exc:
-        raise BackendError(f"Impossibile estrarre {entry}: {exc}") from exc
+        raise BackendError(
+            translate("linux_offline", "Could not extract {entry}: {error}").format(
+                entry=entry, error=exc
+            )
+        ) from exc
 
 
 # ----------------------------------------------------------------------
@@ -448,6 +473,10 @@ def generate_locale_script(
 
     ``$3`` and ``$4`` are the name without its codeset and the codeset as
     glibc compares them (:func:`_without_codeset`).
+
+    The messages the script prints are part of the script, run inside the
+    installed system, and are not in the catalog; they reach the log only as
+    the output of a command that failed.
 
     The locale travels as ``$1``, never inside the script text, and is only
     ever compared as a whole string (``awk`` and ``grep -F``), so nothing in
@@ -743,34 +772,53 @@ def validate_locale(locale: str) -> None:
     """Raise :class:`BackendError` unless ``locale`` is a glibc locale name."""
     if not _LOCALE_RE.fullmatch(locale):
         raise BackendError(
-            f"Lingua del sistema non valida: {locale!r}. Deve avere la forma it_IT.UTF-8."
+            translate(
+                "linux_offline",
+                "Invalid system language: {locale}. It must have the form it_IT.UTF-8.",
+            ).format(locale=repr(locale))
         )
 
 
 def validate_request(request: InstallRequest) -> None:
     """Raise :class:`BackendError` when the request cannot be carried out."""
     if not request.iso_path:
-        raise BackendError("Nessun file ISO selezionato.")
+        raise BackendError(translate("linux_offline", "No ISO file selected."))
     if not Path(request.iso_path).is_file():
-        raise BackendError(f"File ISO non trovato: {request.iso_path}")
+        raise BackendError(
+            translate("linux_offline", "ISO file not found: {path}").format(path=request.iso_path)
+        )
     if not request.disk_device:
-        raise BackendError("Nessun disco USB selezionato.")
+        raise BackendError(translate("linux_offline", "No USB drive selected."))
     user = request.user
     if not user.username:
-        raise BackendError("Nome utente mancante: la modalità offline crea un account.")
+        raise BackendError(
+            translate("linux_offline", "User name missing: the offline mode creates an account.")
+        )
     if not _USERNAME_RE.fullmatch(user.username):
-        raise BackendError(f"Nome utente non valido: {user.username}")
+        raise BackendError(
+            translate("linux_offline", "Invalid user name: {name}").format(name=user.username)
+        )
     if any(character in user.full_name for character in _FULL_NAME_FORBIDDEN):
         raise BackendError(
-            "Nome e cognome non validi: non possono contenere «:» né ritorni a capo."
+            translate("linux_offline", "Invalid full name: it cannot contain «:» or line breaks.")
         )
     if not _HOSTNAME_RE.fullmatch(hostname_of(user)):
-        raise BackendError(f"Nome del computer non valido: {hostname_of(user)}")
+        raise BackendError(
+            translate("linux_offline", "Invalid computer name: {hostname}").format(
+                hostname=hostname_of(user)
+            )
+        )
     validate_locale(user.locale)
     if not _TIMEZONE_RE.fullmatch(user.timezone) or ".." in user.timezone:
-        raise BackendError(f"Fuso orario non valido: {user.timezone}")
+        raise BackendError(
+            translate("linux_offline", "Invalid time zone: {timezone}").format(
+                timezone=user.timezone
+            )
+        )
     if "\n" in user.password or "\r" in user.password:
-        raise BackendError("La password non può contenere ritorni a capo.")
+        raise BackendError(
+            translate("linux_offline", "The password cannot contain line breaks.")
+        )
 
 
 def host_problem() -> str:
@@ -780,22 +828,26 @@ def host_problem() -> str:
     to be told the mode cannot run here.
     """
     if platform.system() != "Linux":
-        return (
-            "La modalità offline Debian/Ubuntu funziona solo da Linux. "
-            "Da Windows usa «Macchina virtuale»."
+        return translate(
+            "linux_offline",
+            "The offline Debian/Ubuntu mode only works from Linux. "
+            "From Windows use «Virtual machine».",
         )
     if not privileges.is_elevated():
         # The advice names the build in use: the AppImage's own path, the
         # installed command, or plain "as root" from a source checkout.
-        return (
-            "La modalità offline Debian/Ubuntu scrive il disco direttamente, quindi "
-            "servono i privilegi di root. " + privileges.run_as_admin_hint()
-        )
+        return translate(
+            "linux_offline",
+            "The offline Debian/Ubuntu mode writes the drive directly, so it needs "
+            "root privileges. {hint}",
+        ).format(hint=privileges.run_as_admin_hint())
     return ""
 
 
 def check_requirements() -> list[Requirement]:
     """Report which external dependencies of this backend are available."""
+    # "Linux", the tool names and "root" stay as they are: the same in every
+    # language, and require_tools() compares the names with REQUIRED_TOOLS.
     requirements = [
         Requirement(
             name="Linux",
@@ -806,12 +858,16 @@ def check_requirements() -> list[Requirement]:
     for tool in REQUIRED_TOOLS:
         path = shutil.which(tool)
         requirements.append(
-            Requirement(name=tool, found=path is not None, detail=path or f"{tool} non trovato")
+            Requirement(
+                name=tool,
+                found=path is not None,
+                detail=path or translate("linux_offline", "{tool} not found").format(tool=tool),
+            )
         )
     elevated = privileges.is_elevated()
     requirements.append(
         Requirement(
-            name="Privilegi di amministratore",
+            name=translate("linux_offline", "Administrator privileges"),
             found=elevated,
             detail="root" if elevated else privileges.run_as_admin_detail(),
         )
@@ -829,10 +885,11 @@ def require_tools() -> None:
     missing = [r.name for r in check_requirements() if not r.found and r.name in REQUIRED_TOOLS]
     if missing:
         raise BackendError(
-            "Strumenti mancanti: "
-            + ", ".join(missing)
-            + ". Su Debian/Ubuntu: sudo apt install parted dosfstools e2fsprogs "
-            "squashfs-tools util-linux udev"
+            translate(
+                "linux_offline",
+                "Missing tools: {tools}. On Debian/Ubuntu: sudo apt install parted "
+                "dosfstools e2fsprogs squashfs-tools util-linux udev",
+            ).format(tools=", ".join(missing))
         )
 
 
@@ -850,7 +907,11 @@ def blkid_uuid(device: str) -> str:
     )
     uuid = result.stdout.strip()
     if result.returncode != 0 or not uuid:
-        raise BackendError(f"Impossibile leggere l'UUID di {device}: {result.stderr.strip()}")
+        raise BackendError(
+            translate("linux_offline", "Could not read the UUID of {device}: {error}").format(
+                device=device, error=result.stderr.strip()
+            )
+        )
     return uuid
 
 
@@ -876,15 +937,24 @@ def create_workdir(iso_path: str | Path, required_bytes: int) -> str:
             need_mib = (required_bytes + 1024 * 1024 - 1) // (1024 * 1024)
             free_mib = free // (1024 * 1024)
             errors.append(
-                f"spazio insufficiente in {parent} ({free_mib} MiB liberi, servono {need_mib} MiB)"
+                translate(
+                    "linux_offline",
+                    "not enough space in {folder} ({free} MiB free, {needed} MiB needed)",
+                ).format(folder=parent, free=free_mib, needed=need_mib)
             )
             continue
         try:
             return tempfile.mkdtemp(prefix="install-os-in-usb-", dir=str(parent))
         except OSError as exc:
-            errors.append(f"{parent} non scrivibile: {exc}")
+            errors.append(
+                translate("linux_offline", "{folder} not writable: {error}").format(
+                    folder=parent, error=exc
+                )
+            )
     raise BackendError(
-        "Impossibile creare la cartella temporanea di lavoro: " + "; ".join(errors)
+        translate("linux_offline", "Could not create the temporary work folder: {errors}").format(
+            errors="; ".join(errors)
+        )
     )
 
 
@@ -949,30 +1019,37 @@ class LinuxOfflineBackend:
         try:
             return self._install(request, progress)
         except _Cancelled:
-            progress(100, "Installazione annullata.")
+            progress(100, translate("linux_offline", "Installation cancelled."))
             return 0
 
     def _install(self, request: InstallRequest, progress: ProgressCallback) -> int:
-        progress(0, "Controllo dei requisiti…")
+        progress(0, translate("linux_offline", "Checking the requirements…"))
         validate_request(request)
         if platform.system() != "Linux":
-            raise BackendError("La modalità offline Debian/Ubuntu richiede un sistema Linux.")
+            raise BackendError(
+                translate("linux_offline", "The offline Debian/Ubuntu mode needs a Linux system.")
+            )
         require_tools()
 
         index = iso_index(request.iso_path)
         squashfs = find_squashfs(index)
         if squashfs is None:
             raise BackendError(
-                "Questa ISO non contiene un sistema live Debian/Ubuntu "
-                "(casper/filesystem.squashfs o live/filesystem.squashfs). "
-                "Usa la modalità macchina virtuale per altri sistemi."
+                translate(
+                    "linux_offline",
+                    "This ISO does not contain a Debian/Ubuntu live system "
+                    "(casper/filesystem.squashfs or live/filesystem.squashfs). "
+                    "Use the virtual machine mode for other systems.",
+                )
             )
         _, squashfs_size = index[squashfs]
         if not privileges.is_elevated():
             progress(
                 None,
-                "Attenzione: servono i privilegi di root per scrivere il disco. "
-                + privileges.run_as_admin_hint(),
+                translate(
+                    "linux_offline",
+                    "Warning: root privileges are needed to write the drive. {hint}",
+                ).format(hint=privileges.run_as_admin_hint()),
             )
 
         # Allocate the workdir and check free space before touching the drive.
@@ -980,25 +1057,32 @@ class LinuxOfflineBackend:
         root = os.path.join(self._workdir, "root")
         os.makedirs(root)
 
-        progress(5, f"Preparazione del disco {request.disk_device}…")
+        progress(
+            5,
+            translate("linux_offline", "Preparing the drive {device}…").format(
+                device=request.disk_device
+            ),
+        )
         disks.ensure_unchanged(request.disk_device, request.expected_disk)
         for line in unmount.release_disk(request.disk_device):
             progress(None, line)
         self._check_cancelled()
         esp_device, root_device = partition_devices(request.disk_device)
 
-        progress(8, "Creazione delle partizioni (GPT: ESP + root)…")
+        progress(8, translate("linux_offline", "Creating the partitions (GPT: ESP + root)…"))
         for command in partition_commands(request.disk_device):
             self._run_command(command)
 
-        progress(12, "Formattazione delle partizioni…")
+        progress(12, translate("linux_offline", "Formatting the partitions…"))
         for command in mkfs_commands(esp_device, root_device):
             self._run_command(command)
 
-        progress(15, "Montaggio della partizione di sistema…")
+        progress(15, translate("linux_offline", "Mounting the system partition…"))
         self._mount(root_device, root, "ext4")
 
-        progress(18, f"Estrazione di {squashfs} dalla ISO…")
+        progress(
+            18, translate("linux_offline", "Extracting {path} from the ISO…").format(path=squashfs)
+        )
         squashfs_file = os.path.join(self._workdir, "filesystem.squashfs")
         self._copy_step = -1
         extract_iso_file(
@@ -1010,7 +1094,7 @@ class LinuxOfflineBackend:
         )
         self._check_cancelled()
 
-        progress(20, "Estrazione del sistema sulla chiavetta…")
+        progress(20, translate("linux_offline", "Extracting the system onto the USB stick…"))
         self._expand_squashfs(squashfs_file, root, progress)
 
         # The ESP is mounted only now, on purpose.  Mounting it before the
@@ -1021,16 +1105,19 @@ class LinuxOfflineBackend:
         # and can exit non-zero - at around 70%, with the drive already wiped,
         # partitioned and formatted.  This is also the order the distribution
         # installers use.
-        progress(70, "Montaggio della partizione di avvio (ESP)…")
+        progress(70, translate("linux_offline", "Mounting the boot partition (ESP)…"))
         esp_mountpoint = os.path.join(root, ESP_MOUNT.lstrip("/"))
         os.makedirs(esp_mountpoint, exist_ok=True)
         self._mount(esp_device, esp_mountpoint, "vfat")
 
-        progress(72, "Configurazione del sistema…")
+        progress(72, translate("linux_offline", "Configuring the system…"))
         self._configure(root, root_device, esp_device, request.user, progress)
 
-        progress(95, "Smontaggio e pulizia…")
-        progress(100, "Installazione completata. La chiavetta è pronta per l'avvio.")
+        progress(95, translate("linux_offline", "Unmounting and cleaning up…"))
+        progress(
+            100,
+            translate("linux_offline", "Installation complete. The USB stick is ready to boot."),
+        )
         return 0
 
     def _copy_progress(self, copied: int, total: int, progress: ProgressCallback) -> None:
@@ -1048,7 +1135,9 @@ class LinuxOfflineBackend:
         self._copy_step = step
         progress(
             18 + step * 2 // PROGRESS_STEPS,
-            f"Copia del sistema dalla ISO: {step * 100 // PROGRESS_STEPS}%",
+            translate("linux_offline", "Copying the system from the ISO: {percent}%").format(
+                percent=step * 100 // PROGRESS_STEPS
+            ),
         )
 
     # ------------------------------------------------------------------
@@ -1076,7 +1165,11 @@ class LinuxOfflineBackend:
                 creationflags=proc.no_window_flags(),
             )
         except OSError as exc:
-            raise BackendError(f"Impossibile eseguire {argv[0]}: {exc}") from exc
+            raise BackendError(
+                translate("linux_offline", "Could not run {program}: {error}").format(
+                    program=argv[0], error=exc
+                )
+            ) from exc
         self._process = process
         if forward is None:
             output, _ = process.communicate(stdin)
@@ -1087,9 +1180,14 @@ class LinuxOfflineBackend:
             raise _Cancelled
         if process.returncode != 0:
             detail = (output or "").strip()
+            if detail:
+                message = translate(
+                    "linux_offline", "The command {command} failed (code {code}).\n{output}"
+                )
+            else:
+                message = translate("linux_offline", "The command {command} failed (code {code}).")
             raise BackendError(
-                f"Il comando {' '.join(argv)} è fallito (codice {process.returncode})."
-                + (f"\n{detail}" if detail else "")
+                message.format(command=" ".join(argv), code=process.returncode, output=detail)
             )
         return output or ""
 
@@ -1133,7 +1231,11 @@ class LinuxOfflineBackend:
                 creationflags=proc.no_window_flags(),
             )
         except OSError as exc:
-            raise BackendError(f"Impossibile eseguire unsquashfs: {exc}") from exc
+            raise BackendError(
+                translate("linux_offline", "Could not run {program}: {error}").format(
+                    program="unsquashfs", error=exc
+                )
+            ) from exc
         self._process = process
         last_step = -1
         assert process.stdout is not None
@@ -1154,14 +1256,18 @@ class LinuxOfflineBackend:
             percent = unsquashfs_percent(step, EXTRACTION_STEPS)
             progress(
                 percent,
-                f"Estrazione del sistema sulla chiavetta: {step * 100 // EXTRACTION_STEPS}%",
+                translate(
+                    "linux_offline", "Extracting the system onto the USB stick: {percent}%"
+                ).format(percent=step * 100 // EXTRACTION_STEPS),
             )
         code = process.wait()
         self._process = None
         if self._cancelled:
             raise _Cancelled
         if code != 0:
-            raise BackendError(f"unsquashfs è terminato con codice {code}.")
+            raise BackendError(
+                translate("linux_offline", "unsquashfs exited with code {code}.").format(code=code)
+            )
 
     def _mount(
         self,
@@ -1210,7 +1316,11 @@ class LinuxOfflineBackend:
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(content)
         except OSError as exc:
-            raise BackendError(f"Impossibile scrivere {path}: {exc}") from exc
+            raise BackendError(
+                translate("linux_offline", "Could not write {path}: {error}").format(
+                    path=path, error=exc
+                )
+            ) from exc
 
     def _symlink(self, target: str, link: str) -> None:
         try:
@@ -1218,7 +1328,11 @@ class LinuxOfflineBackend:
                 os.unlink(link)
             os.symlink(target, link)
         except OSError as exc:
-            raise BackendError(f"Impossibile creare {link}: {exc}") from exc
+            raise BackendError(
+                translate("linux_offline", "Could not create {path}: {error}").format(
+                    path=link, error=exc
+                )
+            ) from exc
 
     # ------------------------------------------------------------------
     # Orchestration
@@ -1251,7 +1365,10 @@ class LinuxOfflineBackend:
             self._run_command(command.argv, command.stdin)
         self._generate_locale(root, settings, progress)
 
-        progress(78, "Rimozione del livello live e rigenerazione initramfs…")
+        progress(
+            78,
+            translate("linux_offline", "Removing the live layer and regenerating the initramfs…"),
+        )
         for command in live_cleanup_commands(root, settings.username):
             self._run_command(command.argv, command.stdin)
         self._write_file(os.path.join(root, "etc/machine-id"), "")
@@ -1260,7 +1377,11 @@ class LinuxOfflineBackend:
             try:
                 os.unlink(dbus_machine_id)
             except OSError as exc:
-                raise BackendError(f"Impossibile rimuovere {dbus_machine_id}: {exc}") from exc
+                raise BackendError(
+                    translate("linux_offline", "Could not remove {path}: {error}").format(
+                        path=dbus_machine_id, error=exc
+                    )
+                ) from exc
 
         self._install_bootloader(root, progress)
 
@@ -1273,16 +1394,24 @@ class LinuxOfflineBackend:
         starts in English is still a working drive, so a language that cannot
         be generated is worth a warning in the log, not a failed installation.
         """
-        progress(None, f"Generazione della lingua del sistema ({settings.locale})…")
+        progress(
+            None,
+            translate("linux_offline", "Generating the system language ({locale})…").format(
+                locale=settings.locale
+            ),
+        )
         try:
             for command in locale_commands(root, settings):
                 self._run_command(command.argv, command.stdin)
         except BackendError as exc:
             progress(
                 None,
-                f"Attenzione: la lingua {settings.locale} non è stata generata nel sistema "
-                "installato, che partirà in inglese. Dopo il primo avvio si può rimediare con "
-                f"«sudo dpkg-reconfigure locales».\n{exc}",
+                translate(
+                    "linux_offline",
+                    "Warning: the language {locale} was not generated in the installed system, "
+                    "which will start in English. After the first boot it can be fixed with "
+                    "«sudo dpkg-reconfigure locales».\n{error}",
+                ).format(locale=settings.locale, error=exc),
             )
 
     def _install_bootloader(self, root: str, progress: ProgressCallback) -> None:
@@ -1290,24 +1419,27 @@ class LinuxOfflineBackend:
         signed = secure_boot_available(root)
         explicit = signed and self._grub_install_has_secure_boot(root, progress)
         if explicit:
-            step = "Installazione del bootloader UEFI (--removable, con Secure Boot)…"
-        elif signed:
-            step = (
-                "Installazione del bootloader UEFI (--removable; il grub-install di "
-                f"questo sistema non ha l'opzione {SECURE_BOOT_OPTION}: dopo si controlla "
-                "che cosa ha installato)…"
+            step = translate(
+                "linux_offline", "Installing the UEFI bootloader (--removable, with Secure Boot)…"
             )
+        elif signed:
+            step = translate(
+                "linux_offline",
+                "Installing the UEFI bootloader (--removable; this system's grub-install "
+                "does not have the {option} option: what it installed is checked afterwards)…",
+            ).format(option=SECURE_BOOT_OPTION)
         else:
-            step = (
-                "Installazione del bootloader UEFI (--removable, senza Secure Boot: "
-                "nel sistema mancano shim e GRUB firmati)…"
+            step = translate(
+                "linux_offline",
+                "Installing the UEFI bootloader (--removable, without Secure Boot: "
+                "the system lacks a signed shim and GRUB)…",
             )
         progress(85, step)
         for command in bootloader_commands(root, explicit):
             self._run_command(command.argv, command.stdin, forward=progress)
 
         esp_root = os.path.join(root, ESP_MOUNT.lstrip("/"))
-        progress(92, "Controllo dell'avvio su altri PC…")
+        progress(92, translate("linux_offline", "Checking that it boots on other PCs…"))
         # Whatever was asked and whatever grub-install decided, the file on
         # the ESP says which it is; and when it is shim, the check below
         # wants the GRUB it starts next to it.
@@ -1317,8 +1449,11 @@ class LinuxOfflineBackend:
             # drive does not: worth more than silence.
             progress(
                 None,
-                "Attenzione: grub-install non ha messo shim in EFI/BOOT/BOOTX64.EFI. Su un "
-                "PC con Secure Boot attivo la chiavetta non si avvierà.",
+                translate(
+                    "linux_offline",
+                    "Warning: grub-install did not put shim in EFI/BOOT/BOOTX64.EFI. On a "
+                    "PC with Secure Boot on, the USB stick will not boot.",
+                ),
             )
         self._check_removable_loader(esp_root, progress, shim=shim)
 
@@ -1329,7 +1464,13 @@ class LinuxOfflineBackend:
         except BackendError as exc:
             # No answer is not a reason to stop: without the option
             # grub-install still runs, and still fails loudly if it must.
-            progress(None, f"grub-install --help non ha risposto ({exc}): proseguo senza.")
+            progress(
+                None,
+                translate(
+                    "linux_offline",
+                    "grub-install --help did not answer ({error}): carrying on without it.",
+                ).format(error=exc),
+            )
             return False
         return grub_install_has(help_text or "")
 
@@ -1350,10 +1491,20 @@ class LinuxOfflineBackend:
         try:
             lines = esp.check_removable_loader(esp_root, shim)
         except OSError as exc:
-            raise BackendError(f"Impossibile sistemare i file di avvio: {exc}") from exc
+            raise BackendError(
+                translate("linux_offline", "Could not fix the boot files: {error}").format(
+                    error=exc
+                )
+            ) from exc
         for line in lines:
             progress(None, line)
-        progress(None, "EFI/BOOT/BOOTX64.EFI presente: la chiavetta si avvia su altri PC UEFI.")
+        progress(
+            None,
+            translate(
+                "linux_offline",
+                "EFI/BOOT/BOOTX64.EFI present: the USB stick boots on other UEFI PCs.",
+            ),
+        )
 
     # ------------------------------------------------------------------
     def _check_cancelled(self) -> None:
@@ -1392,7 +1543,11 @@ class LinuxOfflineBackend:
                 checked_mounts.append(target)
                 if not self._unmount(target):
                     unmount_failed = True
-                    report.append(f"Attenzione: impossibile smontare {target}.")
+                    report.append(
+                        translate("linux_offline", "Warning: could not unmount {path}.").format(
+                            path=target
+                        )
+                    )
             self._sync()
         finally:
             try:
@@ -1412,8 +1567,11 @@ class LinuxOfflineBackend:
         # self._mounts is only non-empty here if unmounting was cut short.
         if unmount_failed or self._mounts or self._has_active_mounts(checked_mounts):
             report.append(
-                f"Attenzione: cartella di lavoro {self._workdir} non rimossa "
-                "perché almeno un punto di mount è ancora attivo."
+                translate(
+                    "linux_offline",
+                    "Warning: work folder {path} not removed because at least one mount "
+                    "point is still active.",
+                ).format(path=self._workdir)
             )
         else:
             shutil.rmtree(self._workdir, ignore_errors=True)

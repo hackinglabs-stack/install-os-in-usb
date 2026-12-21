@@ -1959,3 +1959,138 @@ def test_run_says_when_secure_boot_is_not_possible(orchestration, monkeypatch):
     grub = next(c for c, _ in orchestration["commands"] if "grub-install" in c)
     assert "--uefi-secure-boot" not in grub
     assert any("senza Secure Boot" in text for _, text in events)
+
+
+# ----------------------------------------------------------------------
+# The messages, in Italian and in English (#18)
+# ----------------------------------------------------------------------
+def test_the_italian_of_a_failed_command_is_unchanged(monkeypatch):
+    backend = LinuxOfflineBackend()
+    process = FakeProcess(returncode=3, output="permesso negato\n")
+    monkeypatch.setattr(linux_offline.subprocess, "Popen", lambda *a, **k: process)
+    with pytest.raises(BackendError) as error:
+        backend._run_command(["parted", "/dev/sdz"])
+    assert str(error.value) == "Il comando parted /dev/sdz è fallito (codice 3).\npermesso negato"
+    silent = FakeProcess(returncode=3)
+    monkeypatch.setattr(linux_offline.subprocess, "Popen", lambda *a, **k: silent)
+    with pytest.raises(BackendError) as error:
+        backend._run_command(["parted", "/dev/sdz"])
+    assert str(error.value) == "Il comando parted /dev/sdz è fallito (codice 3)."
+
+
+def test_the_italian_of_the_missing_tools_is_unchanged(monkeypatch):
+    monkeypatch.setattr(linux_offline.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(linux_offline.shutil, "which", lambda tool: None)
+    with pytest.raises(BackendError) as error:
+        linux_offline.require_tools()
+    assert str(error.value) == (
+        "Strumenti mancanti: " + ", ".join(linux_offline.REQUIRED_TOOLS) + ". Su Debian/Ubuntu: "
+        "sudo apt install parted dosfstools e2fsprogs squashfs-tools util-linux udev"
+    )
+
+
+def test_the_italian_of_the_root_refusal_is_unchanged(unprivileged_linux):
+    assert linux_offline.host_problem() == (
+        "La modalità offline Debian/Ubuntu scrive il disco direttamente, quindi servono i "
+        "privilegi di root. Avvia il programma come root (per esempio con sudo)."
+    )
+
+
+def test_the_italian_of_the_end_of_a_run_is_unchanged(orchestration):
+    _, events = run_collecting(orchestration)
+    assert (100, "Installazione completata. La chiavetta è pronta per l'avvio.") in events
+    assert (
+        None,
+        "EFI/BOOT/BOOTX64.EFI presente: la chiavetta si avvia su altri PC UEFI.",
+    ) in events
+
+
+def test_the_italian_of_the_cleanup_warnings_is_unchanged(tmp_path, monkeypatch):
+    backend = LinuxOfflineBackend()
+    workdir = tmp_path / "install-os-in-usb-stuck"
+    (workdir / "root").mkdir(parents=True)
+    backend._workdir = str(workdir)
+    backend._mounts = [str(workdir / "root")]
+    monkeypatch.setattr(backend, "_sync", lambda: None)
+    monkeypatch.setattr(backend, "_unmount", lambda target: False)
+    monkeypatch.setattr(linux_offline.unmount, "restore_disk", lambda dev: [])
+    messages: list[str] = []
+    backend._cleanup(lambda pct, msg: messages.append(msg), "/dev/sdz")
+    assert messages == [
+        f"Attenzione: impossibile smontare {workdir / 'root'}.",
+        f"Attenzione: cartella di lavoro {workdir} non rimossa perché almeno un punto di "
+        "mount è ancora attivo.",
+    ]
+
+
+def test_the_italian_of_a_language_not_generated_is_unchanged(orchestration, monkeypatch):
+    backend = orchestration["backend"]
+    original = backend._run_command
+
+    def run_command(argv, stdin=None, forward=None):
+        if any("locale-gen" in part for part in argv):
+            raise BackendError("errore")
+        return original(argv, stdin, forward)
+
+    monkeypatch.setattr(backend, "_run_command", run_command)
+    _, events = run_collecting(orchestration)
+    locale = orchestration["request"].user.locale
+    assert (
+        None,
+        f"Attenzione: la lingua {locale} non è stata generata nel sistema installato, che "
+        "partirà in inglese. Dopo il primo avvio si può rimediare con "
+        "«sudo dpkg-reconfigure locales».\nerrore",
+    ) in events
+
+
+def test_the_messages_in_english(unprivileged_linux, monkeypatch):
+    from install_os_in_usb.core import i18n
+
+    i18n.install("en")
+    assert linux_offline.host_problem() == (
+        "The offline Debian/Ubuntu mode writes the drive directly, so it needs root "
+        "privileges. Start the program as root (for example with sudo)."
+    )
+    monkeypatch.setattr(linux_offline.platform, "system", lambda: "Windows")
+    assert linux_offline.host_problem() == (
+        "The offline Debian/Ubuntu mode only works from Linux. From Windows use «Virtual machine»."
+    )
+    with pytest.raises(BackendError) as error:
+        linux_offline.validate_locale("it IT")
+    assert str(error.value) == (
+        "Invalid system language: 'it IT'. It must have the form it_IT.UTF-8."
+    )
+
+
+def test_the_requirements_in_english_keep_the_tool_names(monkeypatch):
+    from install_os_in_usb.core import i18n
+
+    i18n.install("en")
+    monkeypatch.setattr(linux_offline.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(linux_offline.privileges, "is_elevated", lambda: True)
+    monkeypatch.setattr(
+        linux_offline.shutil, "which", lambda tool: None if tool == "parted" else f"/bin/{tool}"
+    )
+    requirements = {r.name: r for r in linux_offline.check_requirements()}
+    assert set(linux_offline.REQUIRED_TOOLS) <= requirements.keys()
+    assert requirements["parted"].detail == "parted not found"
+    assert requirements["Administrator privileges"].found
+    # The names are still compared with the tool list, whatever the language.
+    with pytest.raises(BackendError) as error:
+        linux_offline.require_tools()
+    assert str(error.value) == (
+        "Missing tools: parted. On Debian/Ubuntu: sudo apt install parted dosfstools "
+        "e2fsprogs squashfs-tools util-linux udev"
+    )
+
+
+def test_a_failed_command_in_english(monkeypatch):
+    from install_os_in_usb.core import i18n
+
+    i18n.install("en")
+    backend = LinuxOfflineBackend()
+    process = FakeProcess(returncode=3, output="permission denied")
+    monkeypatch.setattr(linux_offline.subprocess, "Popen", lambda *a, **k: process)
+    with pytest.raises(BackendError) as error:
+        backend._run_command(["parted", "/dev/sdz"])
+    assert str(error.value) == "The command parted /dev/sdz failed (code 3).\npermission denied"
