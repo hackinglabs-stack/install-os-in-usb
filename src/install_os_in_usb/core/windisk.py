@@ -18,6 +18,12 @@ sectors at sector-aligned offsets, from memory aligned to the sector, so
 every transfer goes through one buffer from ``VirtualAlloc`` (page-aligned)
 and the caller writes whole sectors.
 
+VM mode uses the locks too, for a drive Windows will not take offline (a
+USB stick reports itself as removable media, and Windows refuses to take
+removable media offline): the volumes stay locked while QEMU, another
+process, writes the drive.  The rule above looks at the state of the volume,
+not at who writes, so the locks let QEMU's writes through as well.
+
 Only ``kernel32`` through :mod:`ctypes`, so nothing new to install.  The
 module imports anywhere; the calls work on Windows only.  The structures the
 calls return are read by pure functions, which the tests check on every
@@ -63,6 +69,7 @@ _METHOD_BUFFERED = 0
 _FILE_ANY_ACCESS = 0
 _FILE_DEVICE_DISK = 0x07
 _FILE_DEVICE_FILE_SYSTEM = 0x09
+_IOCTL_STORAGE_BASE = 0x2D
 _IOCTL_VOLUME_BASE = 0x56  # 'V'
 
 IOCTL_DISK_GET_DRIVE_GEOMETRY_EX = ctl_code(
@@ -70,6 +77,12 @@ IOCTL_DISK_GET_DRIVE_GEOMETRY_EX = ctl_code(
 )
 IOCTL_DISK_UPDATE_PROPERTIES = ctl_code(
     _FILE_DEVICE_DISK, 0x0050, _METHOD_BUFFERED, _FILE_ANY_ACCESS
+)
+IOCTL_DISK_GET_DISK_ATTRIBUTES = ctl_code(
+    _FILE_DEVICE_DISK, 0x003C, _METHOD_BUFFERED, _FILE_ANY_ACCESS
+)
+IOCTL_STORAGE_QUERY_PROPERTY = ctl_code(
+    _IOCTL_STORAGE_BASE, 0x0500, _METHOD_BUFFERED, _FILE_ANY_ACCESS
 )
 IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = ctl_code(
     _IOCTL_VOLUME_BASE, 0, _METHOD_BUFFERED, _FILE_ANY_ACCESS
@@ -93,6 +106,19 @@ _BYTES_PER_SECTOR_OFFSET = 20
 _DISK_SIZE_OFFSET = 24
 _GEOMETRY_BUFFER = 256
 _SECTOR_RANGE = (512, 64 * 1024)
+# STORAGE_PROPERTY_QUERY asking for the STORAGE_DEVICE_DESCRIPTOR: PropertyId
+# StorageDeviceProperty (0), QueryType PropertyStandardQuery (0), then one
+# byte of AdditionalParameters, padded to 12.  The descriptor starts with
+# Version (4), Size (4), DeviceType (1), DeviceTypeModifier (1), then the
+# RemovableMedia byte.
+_DEVICE_PROPERTY_QUERY = struct.pack("<II4x", 0, 0)
+_REMOVABLE_MEDIA_OFFSET = 10
+_DESCRIPTOR_BUFFER = 1024
+# GET_DISK_ATTRIBUTES: Version (4), Reserved1 (4), then the Attributes
+# (8), where DISK_ATTRIBUTE_OFFLINE is bit 0.
+_ATTRIBUTES_OFFSET = 8
+_ATTRIBUTES_BUFFER = 16
+DISK_ATTRIBUTE_OFFLINE = 0x1
 # A volume list name is \\?\Volume{GUID}\ (49 characters).
 _NAME_BUFFER = 1024
 
@@ -146,6 +172,21 @@ def disk_size(geometry: bytes) -> int:
     if len(geometry) < _DISK_SIZE_OFFSET + 8:
         raise OSError("the drive did not report its size")
     return struct.unpack_from("<q", geometry, _DISK_SIZE_OFFSET)[0]
+
+
+def removable_media(descriptor: bytes) -> bool:
+    """``RemovableMedia`` of a ``STORAGE_DEVICE_DESCRIPTOR``."""
+    if len(descriptor) <= _REMOVABLE_MEDIA_OFFSET:
+        raise OSError("the drive did not describe itself")
+    return descriptor[_REMOVABLE_MEDIA_OFFSET] != 0
+
+
+def attributes_offline(attributes: bytes) -> bool:
+    """Whether a ``GET_DISK_ATTRIBUTES`` has ``DISK_ATTRIBUTE_OFFLINE`` set."""
+    if len(attributes) < _ATTRIBUTES_OFFSET + 8:
+        raise OSError("the drive did not report its attributes")
+    (value,) = struct.unpack_from("<Q", attributes, _ATTRIBUTES_OFFSET)
+    return bool(value & DISK_ATTRIBUTE_OFFLINE)
 
 
 # ----------------------------------------------------------------------
@@ -211,17 +252,69 @@ def _close(handle: int) -> None:
     _kernel32().CloseHandle(handle)
 
 
-def _ioctl(handle: int, code: int, out_size: int = 0) -> bytes:
-    """``DeviceIoControl`` with no input; the bytes it returned."""
+def _ioctl(handle: int, code: int, out_size: int = 0, data: bytes = b"") -> bytes:
+    """``DeviceIoControl`` with ``data`` as its input; the bytes it returned."""
     from ctypes import wintypes as w
 
     out = ctypes.create_string_buffer(out_size) if out_size else None
+    given = ctypes.create_string_buffer(data, len(data)) if data else None
     returned = w.DWORD()
     if not _kernel32().DeviceIoControl(
-        handle, code, None, 0, out, out_size, ctypes.byref(returned), None
+        handle, code, given, len(data), out, out_size, ctypes.byref(returned), None
     ):
         raise _error()
     return out.raw[: returned.value] if out is not None else b""
+
+
+# ----------------------------------------------------------------------
+# Questions about a disk, asked without opening it for reading or writing
+# ----------------------------------------------------------------------
+def drive_path(number: int) -> str:
+    """``\\\\.\\PhysicalDriveN``, the whole of disk ``number``."""
+    return rf"\\.\PhysicalDrive{number}"
+
+
+def _ask(number: int, code: int, out_size: int, data: bytes = b"") -> bytes:
+    """``DeviceIoControl`` on disk ``number`` opened with no access right.
+
+    No administrator rights needed, and no write handle that would stop QEMU
+    from opening the drive afterwards: QEMU shares it for reading only.
+    """
+    handle = _open(drive_path(number), 0)
+    try:
+        return _ioctl(handle, code, out_size, data)
+    finally:
+        _close(handle)
+
+
+def is_removable(number: int) -> bool:
+    """Whether disk ``number`` is removable media, which Windows never takes offline.
+
+    Most USB sticks are; a USB enclosure with an SSD in it usually is not.
+    Raises ``OSError`` when Windows cannot say.
+    """
+    return removable_media(
+        _ask(number, IOCTL_STORAGE_QUERY_PROPERTY, _DESCRIPTOR_BUFFER, _DEVICE_PROPERTY_QUERY)
+    )
+
+
+def is_offline(number: int) -> bool:
+    """Whether disk ``number`` is offline now; ``OSError`` when Windows cannot say."""
+    return attributes_offline(_ask(number, IOCTL_DISK_GET_DISK_ATTRIBUTES, _ATTRIBUTES_BUFFER))
+
+
+def refresh_layout(number: int) -> None:
+    """Have Windows read the partition table of disk ``number`` again; never raises.
+
+    Done while the old volumes are still locked, so they go away without
+    being mounted again on a layout that is no longer on the drive.
+    """
+    with suppress(OSError):
+        handle = _open(drive_path(number), GENERIC_READ)
+        try:
+            _ioctl(handle, IOCTL_DISK_UPDATE_PROPERTIES)
+        finally:
+            _close(handle)
 
 
 # ----------------------------------------------------------------------
@@ -299,6 +392,10 @@ class VolumeLocks:
 
     locks: list[_Lock]
 
+    def volumes(self) -> set[str]:
+        """The volumes held, ``\\\\?\\Volume{GUID}\\``."""
+        return {lock.volume for lock in self.locks}
+
     def release(self) -> None:
         """Unlock and close in reverse order; never raises."""
         while self.locks:
@@ -373,8 +470,8 @@ def lock_volumes(
                 handle = _open(_device_path(volume), GENERIC_READ | GENERIC_WRITE)
             except OSError as exc:
                 raise BackendError(
-                    translate("windisk", "Cannot open the volume {volume}: {error}").format(
-                        volume=label, error=exc
+                    translate("windisk", "Cannot open the volume {volume} ({error}).").format(
+                        volume=label, error=without_full_stop(exc)
                     )
                 ) from exc
             locks.locks.append(_Lock(volume, label, handle))
@@ -406,9 +503,9 @@ def _lock(
     raise BackendError(
         translate(
             "windisk",
-            "Windows cannot lock {volume}: a program is using it. Close the windows and "
-            "programs that have files open on the drive, then try again. Nothing was "
-            "written.",
+            "Windows cannot lock {volume} because a program is using it. Close the "
+            "windows and programs that have files open on the drive, then try again. "
+            "Nothing was written.",
         ).format(volume=label)
     )
 
@@ -508,7 +605,7 @@ class PhysicalDrive(RawFile):
     """``\\\\.\\PhysicalDriveN``, with its size and sector size."""
 
     def __init__(self, number: int, buffer_size: int) -> None:
-        path = rf"\\.\PhysicalDrive{number}"
+        path = drive_path(number)
         handle = _open(path, GENERIC_READ)
         try:
             geometry = _ioctl(handle, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, _GEOMETRY_BUFFER)
@@ -540,7 +637,7 @@ def claim(
     is asked to read the partition table while the volumes are still
     locked, then the drive is closed and the locks released.
     """
-    device = rf"\\.\PhysicalDrive{number}"
+    device = drive_path(number)
     locks = lock_volumes(number, log, stop=stop)
     try:
         try:

@@ -29,6 +29,8 @@ def test_the_control_codes_are_the_ones_in_winioctl_h():
     assert windisk.FSCTL_LOCK_VOLUME == 0x00090018
     assert windisk.FSCTL_UNLOCK_VOLUME == 0x0009001C
     assert windisk.FSCTL_DISMOUNT_VOLUME == 0x00090020
+    assert windisk.IOCTL_DISK_GET_DISK_ATTRIBUTES == 0x000700F0
+    assert windisk.IOCTL_STORAGE_QUERY_PROPERTY == 0x002D1400
 
 
 def extents(*disks: int) -> bytes:
@@ -71,6 +73,78 @@ def test_the_size_is_read_from_the_geometry_and_a_short_answer_refused():
         windisk.disk_size(geometry(512)[:24])
 
 
+def descriptor(removable: int) -> bytes:
+    """The start of a STORAGE_DEVICE_DESCRIPTOR, then BusType USB (7)."""
+    return struct.pack("<IIBBBB", 1, 64, 0, 0, removable, 0) + struct.pack(
+        "<IIIII", 0, 0, 0, 0, 7
+    )
+
+
+def test_removable_media_is_read_from_the_device_descriptor():
+    assert windisk.removable_media(descriptor(1)) is True
+    assert windisk.removable_media(descriptor(0)) is False
+    with pytest.raises(OSError):
+        windisk.removable_media(descriptor(1)[:10])
+
+
+@pytest.mark.parametrize(("attributes", "offline"), [(0, False), (1, True), (2, False), (3, True)])
+def test_offline_is_read_from_the_disk_attributes(attributes, offline):
+    assert windisk.attributes_offline(struct.pack("<IIQ", 16, 0, attributes)) is offline
+    with pytest.raises(OSError):
+        windisk.attributes_offline(struct.pack("<IIQ", 16, 0, attributes)[:12])
+
+
+class QueryKernel:
+    """kernel32 answering the two questions about disk 5."""
+
+    def __init__(self, monkeypatch, answer: bytes):
+        self.answer = answer
+        self.opened: list[tuple[str, int]] = []
+        self.asked: list[tuple[int, bytes]] = []
+        self.closed = 0
+        monkeypatch.setattr(windisk, "_open", self.open)
+        monkeypatch.setattr(windisk, "_ioctl", self.ioctl)
+        monkeypatch.setattr(windisk, "_close", self.close)
+
+    def open(self, path, access, flags=0):
+        self.opened.append((path, access))
+        return 7
+
+    def ioctl(self, handle, code, out_size=0, data=b""):
+        self.asked.append((code, data))
+        return self.answer
+
+    def close(self, handle):
+        self.closed += 1
+
+
+def test_the_questions_open_the_drive_with_no_access_right(monkeypatch):
+    # Asked as anyone, and leaving no handle that could keep QEMU out.
+    kernel = QueryKernel(monkeypatch, descriptor(1))
+    assert windisk.is_removable(5) is True
+    assert kernel.opened == [(r"\\.\PhysicalDrive5", 0)]
+    code, query = kernel.asked[0]
+    assert code == windisk.IOCTL_STORAGE_QUERY_PROPERTY
+    # StorageDeviceProperty, PropertyStandardQuery.
+    assert query == bytes(12)
+    kernel.answer = struct.pack("<IIQ", 16, 0, 1)
+    assert windisk.is_offline(5) is True
+    assert kernel.asked[1] == (windisk.IOCTL_DISK_GET_DISK_ATTRIBUTES, b"")
+    assert kernel.closed == 2
+
+
+def test_refreshing_the_layout_never_raises(monkeypatch):
+    def gone(path, access, flags=0):
+        raise OSError(2, "The system cannot find the file specified")
+
+    monkeypatch.setattr(windisk, "_open", gone)
+    windisk.refresh_layout(5)
+    kernel = QueryKernel(monkeypatch, b"")
+    windisk.refresh_layout(5)
+    assert kernel.asked == [(windisk.IOCTL_DISK_UPDATE_PROPERTIES, b"")]
+    assert kernel.closed == 1
+
+
 # ----------------------------------------------------------------------
 # Locking the volumes, with stand-ins for kernel32
 # ----------------------------------------------------------------------
@@ -107,7 +181,7 @@ class FakeKernel:
         self.handles[handle] = path
         return handle
 
-    def ioctl(self, handle, code, out_size=0):
+    def ioctl(self, handle, code, out_size=0, data=b""):
         volume = self.handles[handle] + "\\"
         name = {
             windisk.FSCTL_LOCK_VOLUME: "lock",
@@ -139,6 +213,32 @@ def test_only_the_volumes_of_the_drive_are_locked_and_dismounted(monkeypatch):
     locks.release()
     assert kernel.calls[-2:] == [("unlock", C), ("unlock", B)]
     assert kernel.closed == [C.rstrip("\\"), B.rstrip("\\")]
+
+
+def test_the_locks_say_which_volumes_they_hold(monkeypatch):
+    kernel = FakeKernel({A: [2], B: [2], C: [1]})
+    kernel.install(monkeypatch)
+    locks = windisk.lock_volumes(2, lambda line: None)
+    assert locks.volumes() == {A, B}
+    locks.release()
+    assert locks.volumes() == set()
+
+
+def test_a_drive_letter_in_a_refusal_reads_as_one(monkeypatch):
+    kernel = FakeKernel({A: [2]}, busy={A: -1})
+    kernel.install(monkeypatch)
+    monkeypatch.setattr(windisk, "volume_label", lambda volume: "E:")
+    with pytest.raises(BackendError) as raised:
+        windisk.lock_volumes(2, lambda line: None, attempts=2)
+    assert "E: " in str(raised.value) and "E::" not in str(raised.value)
+
+    def refused(path, access, flags=0):
+        raise PermissionError(13, "Access is denied.")
+
+    monkeypatch.setattr(windisk, "_open", refused)
+    with pytest.raises(BackendError) as raised:
+        windisk.lock_volumes(2, lambda line: None)
+    assert "E::" not in str(raised.value) and ".)" not in str(raised.value)
 
 
 def test_a_volume_held_for_a_moment_is_locked_after_a_retry(monkeypatch):
@@ -347,6 +447,24 @@ def test_the_size_windows_gives_the_drive_is_the_one_get_disk_shows():
         compared += 1
     if not compared:
         pytest.skip("no disk here answered with its geometry")
+
+
+@on_windows
+def test_every_disk_here_says_whether_it_is_removable_and_offline():
+    """The two questions, asked of the real disks: no access right, no change."""
+    asked = 0
+    for number in range(16):
+        try:
+            removable = windisk.is_removable(number)
+            offline = windisk.is_offline(number)
+        except OSError as exc:
+            if exc.winerror in (2, 21, 1112):  # no such disk, not ready, no medium
+                continue
+            raise
+        assert isinstance(removable, bool) and isinstance(offline, bool)
+        asked += 1
+    if not asked:
+        pytest.skip("no disk here answered")
 
 
 @on_windows

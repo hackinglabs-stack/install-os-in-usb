@@ -302,7 +302,9 @@ def patched_vm(monkeypatch, tmp_path):
     monkeypatch.setattr(vm, "find_ovmf", lambda *a, **k: (str(code), str(varsfile)))
     monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: [])
     monkeypatch.setattr(vm, "accelerator", lambda: "kvm:tcg")
-    monkeypatch.setattr(vm.unmount, "release_disk", lambda device: [f"{device} liberato."])
+    monkeypatch.setattr(
+        vm.unmount, "release_disk", lambda device, stop: [f"{device} liberato."]
+    )
     monkeypatch.setattr(vm.privileges, "elevate_command", lambda cmd, env=None: list(cmd))
     monkeypatch.setattr(vm.esp, "check_fallback_loader", lambda device: vm.esp.BootCheck("ok"))
     monkeypatch.setattr(vm, "looks_like_windows_iso", lambda path: False)
@@ -599,8 +601,11 @@ def test_cancel_right_after_release_gives_the_disk_back_once(patched_vm, monkeyp
     restored: list[str] = []
     monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: restored.append(device) or [])
 
-    def release_then_cancel(device):
+    def release_then_cancel(device, stop):
+        assert stop() is False
         patched_vm.cancel()
+        # A wait for a busy volume on Windows ends on the same cancel.
+        assert stop() is True
         return []
 
     monkeypatch.setattr(vm.unmount, "release_disk", release_then_cancel)
@@ -618,12 +623,13 @@ def test_a_normal_run_gives_the_disk_back_exactly_once(patched_vm, monkeypatch, 
 
 
 def test_a_half_failed_release_is_still_given_back(patched_vm, monkeypatch, fake_iso):
-    # On Windows release_disk() takes the disk offline, then clears read-only:
-    # if the second step fails the disk is already offline and must come back.
+    # On Windows release_disk() can take the disk offline and still fail (a
+    # Windows that then lists it online, volumes that cannot be locked): a
+    # disk already offline must come back.
     restored: list[str] = []
     monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: restored.append(device) or [])
 
-    def offline_then_fail(device):
+    def offline_then_fail(device, stop):
         raise BackendError("Impossibile mettere offline il disco 3")
 
     monkeypatch.setattr(vm.unmount, "release_disk", offline_then_fail)
@@ -797,7 +803,7 @@ def test_run_refuses_a_drive_that_changed_since_it_was_confirmed(
     from install_os_in_usb.core.disks import Disk
 
     released: list[str] = []
-    monkeypatch.setattr(vm.unmount, "release_disk", lambda d: released.append(d) or [])
+    monkeypatch.setattr(vm.unmount, "release_disk", lambda d, stop: released.append(d) or [])
     swapped = Disk(device="/dev/sdz", model="Altro", size_gb=500.0, removable=True)
     monkeypatch.setattr(vm.disks, "list_removable_disks", lambda: [swapped])
     request = make_request(

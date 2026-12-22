@@ -644,11 +644,12 @@ class VmBackend:
         )
         disks.ensure_unchanged(request.disk_device, request.expected_disk)
         # Remembered before the call: on Windows release_disk() can take the
-        # disk offline and then fail on its second step, and a disk left
-        # offline must still be given back.  Giving back a disk that was
-        # never taken is harmless.
+        # disk offline and then fail, and a disk left offline must still be
+        # given back.  Giving back a disk that was never taken is harmless.
+        # A drive Windows will not take offline (a USB stick) has its volumes
+        # locked instead, until the drive is given back after QEMU exits.
         self._released_device = request.disk_device
-        for line in unmount.release_disk(request.disk_device):
+        for line in unmount.release_disk(request.disk_device, stop=lambda: self._cancelled):
             progress(None, line)
         if self._cancelled:
             return 0

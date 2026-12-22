@@ -1160,16 +1160,24 @@ Senza opzioni si apre la finestra del programma.
         <translation>Nome del disco non riconosciuto: {device}</translation>
     </message>
     <message>
-        <source>Could not take disk {number} offline: {error}</source>
-        <translation>Impossibile mettere offline il disco {number}: {error}</translation>
-    </message>
-    <message>
-        <source>Could not take disk {number} offline. Administrator rights are needed. {detail}</source>
-        <translation>Impossibile mettere offline il disco {number}. Servono i privilegi di amministratore. {detail}</translation>
+        <source>Disk {number} is removable media, which Windows does not take offline: its volumes are locked and dismounted instead.</source>
+        <translation>Il disco {number} è un supporto rimovibile, che Windows non mette offline: i suoi volumi vengono invece bloccati e smontati.</translation>
     </message>
     <message>
         <source>Disk {number} taken offline.</source>
         <translation>Disco {number} messo offline.</translation>
+    </message>
+    <message>
+        <source>Windows did not take disk {number} offline, so its volumes are locked and dismounted instead. {detail}</source>
+        <translation>Windows non ha messo offline il disco {number}, quindi i suoi volumi vengono invece bloccati e smontati. {detail}</translation>
+    </message>
+    <message>
+        <source>Warning: while the virtual machine was writing disk {number}, Windows found its new partitions and may have mounted them. If the installation reported disk errors, start it again.</source>
+        <translation>Attenzione: mentre la macchina virtuale scriveva il disco {number}, Windows ne ha trovato le nuove partizioni e potrebbe averle montate. Se l&apos;installazione ha segnalato errori del disco, ripetila.</translation>
+    </message>
+    <message>
+        <source>The volumes of disk {number} are unlocked.</source>
+        <translation>I volumi del disco {number} sono sbloccati.</translation>
     </message>
     <message>
         <source>Warning: could not bring disk {number} back online: {error}</source>
@@ -1370,16 +1378,16 @@ Senza opzioni si apre la finestra del programma.
         <translation>Nessun volume del disco {number} è montato.</translation>
     </message>
     <message>
-        <source>Cannot open the volume {volume}: {error}</source>
-        <translation>Impossibile aprire il volume {volume}: {error}</translation>
+        <source>Cannot open the volume {volume} ({error}).</source>
+        <translation>Impossibile aprire il volume {volume} ({error}).</translation>
+    </message>
+    <message>
+        <source>Windows cannot lock {volume} because a program is using it. Close the windows and programs that have files open on the drive, then try again. Nothing was written.</source>
+        <translation>Windows non riesce a bloccare {volume} perché un programma lo sta usando. Chiudi le finestre e i programmi che hanno file aperti sul disco, poi riprova. Non è stato scritto nulla.</translation>
     </message>
     <message>
         <source>{volume} locked and dismounted.</source>
         <translation>{volume} bloccato e smontato.</translation>
-    </message>
-    <message>
-        <source>Windows cannot lock {volume}: a program is using it. Close the windows and programs that have files open on the drive, then try again. Nothing was written.</source>
-        <translation>Windows non riesce a bloccare {volume}: un programma lo sta usando. Chiudi le finestre e i programmi che hanno file aperti sul disco, poi riprova. Non è stato scritto nulla.</translation>
     </message>
     <message>
         <source>Cannot open {device}: {error}</source>

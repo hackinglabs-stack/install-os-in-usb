@@ -6,7 +6,7 @@
 
 1. L'utente sceglie una ISO e un disco USB nell'interfaccia.
 2. Il programma chiede i privilegi (polkit su Linux, UAC su Windows).
-3. Il disco viene smontato / messo offline.
+3. Il disco viene smontato / messo offline (su Windows una chiavetta rimovibile ha invece i volumi bloccati).
 4. QEMU viene avviato con il disco come `format=raw` e la ISO come CD-ROM, con firmware UEFI (OVMF).
 5. L'utente completa l'installazione nativa dentro la finestra di QEMU.
 6. Alla chiusura della macchina virtuale il disco viene restituito e sulla sua
@@ -24,8 +24,8 @@
 | `core/drivecheck.py` | Il controllo del disco che ogni script shell con privilegi ripete dopo la richiesta della password: stessa dimensione, stesso numero di serie, partizioni su quel disco. |
 | `core/disks.py` | Rilevazione dei dischi rimovibili (`lsblk` su Linux, `Get-Disk` su Windows) e i controlli che tengono il programma lontano dal disco sbagliato (vedi *Sicurezza dei dischi*). |
 | `core/privileges.py` | Elevazione dei privilegi: `pkexec`/`sudo` su Linux, UAC su Windows; come è stata avviata questa build, per dire come riavviarla da amministratore. |
-| `core/unmount.py` | Libera il disco di destinazione prima della scrittura. |
-| `core/windisk.py` | Scrive direttamente un intero disco Windows, per la modalità immagine disco: blocca e smonta ogni volume del disco (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`) e li tiene bloccati, poi letture e scritture non bufferizzate, allineate ai settori, di `\\.\PhysicalDriveN` tramite `kernel32` (`ctypes`). |
+| `core/unmount.py` | Libera il disco di destinazione prima della scrittura: lo smonta su Linux; su Windows lo mette offline, o ne blocca i volumi quando Windows rifiuta (supporti rimovibili). |
+| `core/windisk.py` | Scrive direttamente un intero disco Windows, per la modalità immagine disco: blocca e smonta ogni volume del disco (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`) e li tiene bloccati, poi letture e scritture non bufferizzate, allineate ai settori, di `\\.\PhysicalDriveN` tramite `kernel32` (`ctypes`). La modalità VM usa gli stessi blocchi per una chiavetta rimovibile, e le chiede, senza alcun diritto di accesso, se è un supporto rimovibile (`IOCTL_STORAGE_QUERY_PROPERTY`) e se è offline (`IOCTL_DISK_GET_DISK_ATTRIBUTES`). |
 | `core/esp.py` | Controlla, e ripara, `EFI\BOOT\BOOTX64.EFI` sulla partizione EFI di un disco, per tutte le modalità: i nomi dei bootloader, la catena di shim e l'unica regola per `fbx64.efi` di shim stanno qui. |
 | `core/fatimage.py` | Costruisce l'immagine FAT12 da 1,44 MB con il file di risposte della modalità VM. |
 | `core/hostsettings.py` | Il fuso orario e la lingua di questo computer, da cui il modulo parte invece che da un valore fisso. Non risponde niente quando non riesce a saperlo. |
@@ -153,7 +153,26 @@ Il rilascio del disco viene annullato dove la piattaforma lo richiede. Su Window
 il disco era stato messo offline, e un disco lasciato offline resta invisibile in
 Esplora file — cosa che somiglia in tutto a un disco distrutto dal programma:
 `restore_disk()` lo rimette online in un blocco `finally`, sia che l'installazione
-sia riuscita, fallita o stata annullata. Su Linux non c'è nulla da annullare: le
+sia riuscita, fallita o stata annullata.
+
+Windows si rifiuta di mettere offline i supporti rimovibili, e quasi tutte le
+chiavette USB si presentano come tali ([#82](https://github.com/hackinglabs-stack/install-os-in-usb/issues/82)).
+`release_disk()` prima lo chiede al disco, tramite `core/windisk.py`; per una
+chiavetta non chiama affatto `Set-Disk`, e blocca e smonta invece ogni volume del
+disco, come fa la modalità immagine disco. I blocchi restano al programma mentre
+QEMU, un processo diverso, scrive il disco: Windows rifiuta una scrittura diretta
+sul disco dentro un volume montato a meno che quel volume non sia bloccato o
+smontato (KB 942448), e guarda lo stato del volume, non quale processo tiene il
+blocco. Per ogni altro disco il programma esegue `Set-Disk` con `-ErrorAction Stop`
+su ogni chiamata, così un rifiuto esce con un codice diverso da zero (prima
+`powershell -Command` riportava solo l'ultima istruzione, e un offline rifiutato
+finiva nel registro come riuscito), e considera il disco offline solo se Windows
+poi lo elenca così; altrimenti i volumi vengono bloccati come per una chiavetta. La
+restituzione sblocca i volumi dopo aver chiesto a Windows di rileggere la nuova
+tabella delle partizioni, mentre i vecchi volumi sono ancora bloccati, e rimette
+online il disco solo se è offline. Nuovi volumi trovati sul disco a quel punto
+vogliono dire che Windows ha riletto la tabella mentre la macchina virtuale la
+scriveva (lo fa un reset USB di un supporto rimovibile), e il registro lo segnala. Su Linux non c'è nulla da annullare: le
 partizioni smontate sono lo stato previsto. `restore_disk()` segnala gli errori
 invece di sollevarli, perché un problema nel riordino non deve mai nascondere
 l'esito dell'installazione.
