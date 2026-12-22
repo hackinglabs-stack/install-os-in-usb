@@ -25,6 +25,7 @@
 | `core/disks.py` | Rilevazione dei dischi rimovibili (`lsblk` su Linux, `Get-Disk` su Windows) e i controlli che tengono il programma lontano dal disco sbagliato (vedi *Sicurezza dei dischi*). |
 | `core/privileges.py` | Elevazione dei privilegi: `pkexec`/`sudo` su Linux, UAC su Windows; come è stata avviata questa build, per dire come riavviarla da amministratore. |
 | `core/unmount.py` | Libera il disco di destinazione prima della scrittura. |
+| `core/windisk.py` | Scrive direttamente un intero disco Windows, per la modalità immagine disco: blocca e smonta ogni volume del disco (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`) e li tiene bloccati, poi letture e scritture non bufferizzate, allineate ai settori, di `\\.\PhysicalDriveN` tramite `kernel32` (`ctypes`). |
 | `core/esp.py` | Controlla, e ripara, `EFI\BOOT\BOOTX64.EFI` sulla partizione EFI di un disco, per tutte le modalità: i nomi dei bootloader, la catena di shim e l'unica regola per `fbx64.efi` di shim stanno qui. |
 | `core/fatimage.py` | Costruisce l'immagine FAT12 da 1,44 MB con il file di risposte della modalità VM. |
 | `core/hostsettings.py` | Il fuso orario e la lingua di questo computer, da cui il modulo parte invece che da un valore fisso. Non risponde niente quando non riesce a saperlo. |
@@ -37,7 +38,7 @@
 | `backends/linux_offline.py` | Motore offline Debian/Ubuntu (v0.2): GPT, unsquashfs, chroot, GRUB UEFI rimovibile. |
 | `backends/portable_network.py` | Dopo la modalità VM, su un host Linux: aggiunge a un sistema Linux installato, il cui installatore ha configurato per nome la scheda virtuale, una configurazione della rete via cavo valida per qualunque scheda (#55). |
 | `backends/windows_offline.py` | Motore offline Windows (v0.3, da Windows): diskpart, DISM, unattend.xml, SAN policy, bcdboot. |
-| `backends/image_writer.py` | Modalità immagine disco (da Linux): scrive sul disco un'immagine già pronta (ChromeOS Flex, FydeOS; `.bin`/`.img`/`.raw`, anche in `.zip`/`.xz`/`.gz`) con un unico `dd ... conv=fsync` con privilegi, poi rilegge i byte e ne confronta lo SHA-256; riconosce un'immagine ChromeOS dai nomi delle partizioni GPT. |
+| `backends/image_writer.py` | Modalità immagine disco: scrive sul disco un'immagine già pronta (ChromeOS Flex, FydeOS; `.bin`/`.img`/`.raw`, anche in `.zip`/`.xz`/`.gz`), poi rilegge i byte e ne confronta lo SHA-256; riconosce un'immagine ChromeOS dai nomi delle partizioni GPT. Su Linux con un unico `dd ... conv=fsync` con privilegi; su Windows da sé, tramite `core/windisk.py`: prima svuota la vecchia tabella delle partizioni (primo e ultimo megabyte), scrive per ultimo il primo megabyte dell'immagine (la nuova tabella) e rifiuta i dischi con settori diversi da 512 byte. |
 | `backends/unattend.py` | I file di risposte di Windows, come funzioni pure: quello che la modalità VM passa all'installazione e quello scritto in un'immagine applicata. |
 | `backends/windows_zones.py` | I nomi IANA dei fusi orari e il fuso di Windows a cui ciascuno appartiene. Generato da `packaging/update_windows_zones.py` a partire da Unicode CLDR e dal database tz di IANA, entrambi fissati per versione e checksum; lo script si rifiuta di scrivere una tabella che non copre quella versione di tz. Non si modifica a mano. |
 
@@ -122,7 +123,9 @@ restare in attesa finché il processo reale non termina.
 Le modalità offline non possono elevare un comando alla volta: montano,
 formattano e scrivono le partizioni del disco con molti comandi, quindi tutto il
 programma deve girare come root o amministratore, e altrimenti `host_problem()`
-rifiuta la modalità prima della finestra di conferma. Il messaggio dice come
+rifiuta la modalità prima della finestra di conferma. Lo stesso vale per la
+modalità immagine disco su Windows: scrive il disco dall'interno del programma, non
+con un comando. Il messaggio dice come
 riavviare *questa* build, che `privileges.launch_method()` ricava così:
 
 | Avviato da | Come si riconosce | Consiglio |

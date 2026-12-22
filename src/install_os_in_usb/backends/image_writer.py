@@ -18,10 +18,20 @@ the same, with the program's drive safety around it:
 * a ChromeOS image is recognised from its GPT partition names (``STATE``,
   ``KERN-A``, ``ROOT-A``) and gets a note on what to expect at first boot.
 
-Linux hosts only for now: Windows needs the volumes locked and dismounted
-and the physical drive written sector by sector, which has not been written
-or tested yet.  The script's own messages are English and not in the
-catalog, like the other scripts'.
+On Windows there is no script and no password prompt: the program already
+runs as administrator, like offline Windows mode, and writes
+``\\\\.\\PhysicalDriveN`` itself (:mod:`core.windisk`).  The drive's
+volumes are locked and dismounted first and stay locked to the end; the
+old partition table is emptied (first and last megabyte) so no old
+partition can come back; the image goes out in whole sectors, the last one
+padded with zeros; its first megabyte, which holds the new partition
+table, is written last, so Windows never sees the new partitions of a
+half-written drive and never mounts one in the middle of the writing; then
+the bytes are read back and compared, as on Linux.  Drives whose sectors
+are not 512 bytes are refused: the images are laid out for those.
+
+The script's own messages are English and not in the catalog, like the
+other scripts'.
 """
 
 from __future__ import annotations
@@ -48,8 +58,8 @@ from install_os_in_usb.backends.base import (
     ProgressCallback,
     Requirement,
 )
-from install_os_in_usb.core import disks, drivecheck, privileges, proc, unmount
-from install_os_in_usb.core.i18n import translate
+from install_os_in_usb.core import disks, drivecheck, privileges, proc, unmount, windisk
+from install_os_in_usb.core.i18n import format_decimal, translate
 
 # The images this mode writes, and what they may be packed in.
 IMAGE_SUFFIXES = (".bin", ".img", ".raw")
@@ -166,6 +176,22 @@ def _suffix(path: str) -> str:
     return os.path.splitext(path)[1].lower()
 
 
+def _read_full(stream: IO[bytes], size: int) -> bytes:
+    """``size`` bytes of ``stream``, fewer only where the image ends."""
+    data = bytearray()
+    while len(data) < size:
+        chunk = stream.read(size - len(data))
+        if not chunk:
+            break
+        data += chunk
+    return bytes(data)
+
+
+def _padded(data: bytes, sector: int) -> bytes:
+    """``data`` with zeros up to a whole number of sectors."""
+    return data + bytes(-len(data) % sector)
+
+
 def is_image_name(path: str) -> bool:
     """Whether ``path`` has a name this mode accepts."""
     return _suffix(path) in (*IMAGE_SUFFIXES, *PACKED_SUFFIXES)
@@ -261,14 +287,42 @@ def check_fits(path: str, disk: disks.Disk) -> None:
     capacity = disk.identity().size_bytes
     if size is None or capacity <= 0 or size <= capacity:
         return
-    raise BackendError(
+    raise _too_small(disk.device, size, capacity)
+
+
+def _too_small(device: str, needed: int, capacity: int) -> BackendError:
+    return BackendError(
         translate(
             "image_writer",
-            "The drive {device} is too small for this image: the image needs {needed}, "
-            "the drive has {size}.",
-        ).format(
-            device=disk.device, needed=disks.format_gb(size), size=disks.format_gb(capacity)
-        )
+            "The drive {device} is too small for this image: the image needs {needed} GB, "
+            "the drive has {size} GB.",
+        ).format(device=device, needed=_gb_up(needed), size=disks.format_gb(capacity))
+    )
+
+
+def _gb_up(size: int) -> str:
+    """Like :func:`disks.format_gb`, rounded up: what an image needs is never understated.
+
+    Rounded down like the drive, an 8.05 GB image would "need 8 GB" of a drive
+    that "has 8 GB".
+    """
+    step = disks.GB // 10
+    tenths = -(-size // step)
+    if tenths % 10 == 0:
+        return str(tenths // 10)
+    return format_decimal(tenths / 10, 1)
+
+
+def _win_code(exc: OSError) -> int | None:
+    """The Windows error code of ``exc``, or its errno where there is none."""
+    return getattr(exc, "winerror", None) or exc.errno
+
+
+def _windows_format_note() -> str:
+    return translate(
+        "image_writer",
+        "If Windows now offers to format a partition of the drive, choose Cancel: "
+        "formatting it would break the system on the drive.",
     )
 
 
@@ -401,13 +455,24 @@ exit 0
 
 
 def host_problem() -> str:
-    """Why this machine cannot run the mode at all; empty when it can."""
-    if platform.system() != "Linux":
+    """Why this machine cannot run the mode at all; empty when it can.
+
+    On Windows the program writes the drive itself, so it has to be running
+    as administrator already, as for offline Windows mode.
+    """
+    system = platform.system()
+    if system == "Windows":
+        if privileges.is_elevated():
+            return ""
+        # The installed executable always asks for elevation, so this mostly
+        # reaches people running from source; the advice names their build.
         return translate(
             "image_writer",
-            "Writing a disk image works only from Linux for now. From Windows, use "
-            "Chromebook Recovery Utility, Rufus or balenaEtcher for this image.",
-        )
+            "Writing a disk image from Windows needs administrator privileges: the "
+            "program writes the whole drive itself. {hint}",
+        ).format(hint=privileges.run_as_admin_hint())
+    if system != "Linux":
+        return translate("image_writer", "Writing a disk image works from Linux and Windows.")
     return ""
 
 
@@ -415,6 +480,18 @@ _TOOLS = ("dd", "sha256sum", "head", "blockdev", "lsblk")
 
 
 def check_requirements() -> list[Requirement]:
+    if platform.system() == "Windows":
+        # Nothing to install: kernel32 does the writing.
+        elevated = privileges.is_elevated()
+        return [
+            Requirement(
+                name=translate("image_writer", "Administrator rights"),
+                found=elevated,
+                detail=translate("image_writer", "yes")
+                if elevated
+                else privileges.run_as_admin_detail(),
+            )
+        ]
     requirements = [
         Requirement(
             name=tool,
@@ -518,7 +595,7 @@ class ImageWriterBackend:
         self, request: InstallRequest, opened: OpenedImage, progress: ProgressCallback
     ) -> int:
         try:
-            head = opened.stream.read(_HEAD)
+            head = _read_full(opened.stream, _HEAD)
         except READ_ERRORS as exc:
             raise BackendError(
                 translate("image_writer", "Reading the image failed: {error}").format(error=exc)
@@ -532,6 +609,8 @@ class ImageWriterBackend:
                 "Recognised a ChromeOS disk image (ChromeOS Flex, FydeOS or similar).",
             ))
         disks.ensure_unchanged(request.disk_device, request.expected_disk)
+        if platform.system() == "Windows":
+            return self._write_windows(request, opened, head, chromeos, progress)
         self._released_device = request.disk_device
         for line in unmount.release_disk(request.disk_device):
             progress(None, line)
@@ -637,7 +716,6 @@ class ImageWriterBackend:
         done: subprocess.CompletedProcess,
         image: _Sent,
     ) -> int:
-        sent, sha = image.size, image.sha256
         lines = [line for line in done.stdout.decode(errors="replace").splitlines() if line.strip()]
         result = next(
             (line for line in lines if line.startswith(("WRITTEN", "WRITE-FAILED", "CANCELLED"))),
@@ -649,29 +727,10 @@ class ImageWriterBackend:
         # The script's own word first: a write it finished and verified stays
         # verified even if Cancel was pressed after the last byte was sent.
         if result == "CANCELLED" or (self._cancelled and not result.startswith("WRITTEN")):
-            progress(100, translate(
-                "image_writer",
-                "Cancelled. The drive holds part of the image and will not start: write "
-                "it again or format it.",
-            ))
-            return 0
+            return self._report_cancelled(progress)
         if result.startswith("WRITTEN"):
             _, written, on_drive = result.split()
-            if int(written) != sent or on_drive != sha:
-                raise BackendError(translate(
-                    "image_writer",
-                    "The drive does not hold the image: {written} bytes written of the "
-                    "{sent} sent, or the bytes read back differ. The drive may be faulty "
-                    "or fake: try another one.",
-                ).format(written=written, sent=sent))
-            progress(None, translate(
-                "image_writer",
-                "Checked: the {count} bytes read back from the drive are the image's "
-                "(SHA-256 {sha}).",
-            ).format(count=sent, sha=on_drive))
-            progress(None, first_boot_note(image.chromeos, request.iso_path))
-            progress(100, translate("image_writer", "Image written."))
-            return 0
+            return self._check(request, progress, image, (int(written), on_drive))
         if not result and lines:
             # The drive check said why it did nothing.
             raise BackendError(lines[-1])
@@ -683,6 +742,253 @@ class ImageWriterBackend:
                 code=done.returncode, detail=detail
             )
         )
+
+    @staticmethod
+    def _report_cancelled(progress: ProgressCallback) -> int:
+        progress(100, translate(
+            "image_writer",
+            "Cancelled. The drive holds part of the image and will not start: write "
+            "it again or format it.",
+        ))
+        return 0
+
+    @staticmethod
+    def _check(
+        request: InstallRequest,
+        progress: ProgressCallback,
+        image: _Sent,
+        read_back: tuple[int, str],
+        notes: tuple[str, ...] = (),
+    ) -> int:
+        """Compare what was read back (bytes, SHA-256) with what was sent."""
+        written, on_drive = read_back
+        if written != image.size or on_drive != image.sha256:
+            raise BackendError(translate(
+                "image_writer",
+                "The drive does not hold the image: {written} bytes written of the "
+                "{sent} sent, or the bytes read back differ. The drive may be faulty "
+                "or fake: try another one.",
+            ).format(written=written, sent=image.size))
+        progress(None, translate(
+            "image_writer",
+            "Checked: the {count} bytes read back from the drive are the image's "
+            "(SHA-256 {sha}).",
+        ).format(count=image.size, sha=on_drive))
+        progress(None, first_boot_note(image.chromeos, request.iso_path))
+        for note in notes:
+            progress(None, note)
+        progress(100, translate("image_writer", "Image written."))
+        return 0
+
+    # ------------------------------------------------------------------
+    # Windows: the program writes the drive itself (core.windisk)
+    # ------------------------------------------------------------------
+    def _write_windows(
+        self,
+        request: InstallRequest,
+        opened: OpenedImage,
+        head: bytes,
+        chromeos: bool,
+        progress: ProgressCallback,
+    ) -> int:
+        number = unmount.windows_disk_number(request.disk_device)
+        if number is None:
+            raise BackendError(
+                translate("image_writer", "Unrecognised drive name: {device}").format(
+                    device=request.disk_device
+                )
+            )
+        expected = request.expected_disk.size_bytes if request.expected_disk else 0
+        progress(5, translate("image_writer", "Writing the image to {device}…").format(
+            device=request.disk_device
+        ))
+        try:
+            with windisk.claim(
+                number,
+                expected,
+                lambda line: progress(None, line),
+                CHUNK,
+                stop=lambda: self._cancelled,
+            ) as drive:
+                self._refuse_unfit(drive, opened)
+                if self._cancelled:
+                    return 0  # nothing written yet
+                try:
+                    self._clear_layout(drive)
+                    image = self._send_to_drive(drive, opened, head, chromeos, progress)
+                except OSError as exc:
+                    raise BackendError(
+                        translate(
+                            "image_writer", "Writing the image failed (code {code}): {detail}"
+                        ).format(code=_win_code(exc), detail=exc.strerror or exc)
+                    ) from exc
+                if image is None:
+                    return self._report_cancelled(progress)
+                # From here the drive holds the whole image and its partition
+                # table: ChromeOS keeps its data on partitions Windows cannot
+                # read, and Explorer offers to format them once they appear.
+                progress(85, translate(
+                    "image_writer",
+                    "Image written to the drive. Reading it back to check it (this can "
+                    "take several minutes)…",
+                ))
+                try:
+                    read_back = self._read_back(drive, image.size, progress)
+                except OSError as exc:
+                    progress(None, _windows_format_note())
+                    raise BackendError(
+                        translate(
+                            "image_writer",
+                            "The image was written, but reading it back to check it failed "
+                            "(code {code}): {detail}. Write it again to be sure.",
+                        ).format(
+                            code=_win_code(exc),
+                            detail=windisk.without_full_stop(exc.strerror or exc),
+                        )
+                    ) from exc
+        except windisk.Cancelled:
+            return 0  # cancelled while waiting for a volume: nothing written
+        if read_back is None:
+            progress(None, _windows_format_note())
+            progress(100, translate(
+                "image_writer",
+                "Check cancelled: the image was written, but not read back to check it.",
+            ))
+            return 0
+        return self._check(request, progress, image, read_back, (_windows_format_note(),))
+
+    @staticmethod
+    def _refuse_unfit(drive: windisk.RawFile, opened: OpenedImage) -> None:
+        """Refuse, before anything is written, a drive the image cannot work on."""
+        if drive.sector_size != _SECTOR:
+            # The partition table of an image says where things are in
+            # 512-byte sectors; on a drive with larger ones it points to the
+            # wrong places and the drive does not start.
+            raise BackendError(
+                translate(
+                    "image_writer",
+                    "The drive {device} has sectors of {sector} bytes: disk images are made "
+                    "for drives with sectors of 512 bytes, and would not start from this "
+                    "one. Nothing was written: use another drive.",
+                ).format(device=drive.path, sector=drive.sector_size)
+            )
+        size = getattr(drive, "size", 0)
+        if opened.size and size and opened.size > size:
+            raise _too_small(drive.path, opened.size, size)
+
+    @classmethod
+    def _clear_layout(cls, drive: windisk.RawFile) -> None:
+        """Empty the drive's partition table before the image is written.
+
+        Zeros over the first and the last megabyte (the backup GPT is at the
+        end), then Windows reads the empty table: the old partitions are gone
+        for good, so nothing can mount one of them again in the middle of
+        the writing, and a run that stops halfway leaves an empty drive
+        rather than an old table over half-written data.
+        """
+        size = getattr(drive, "size", 0)
+        cls._put(drive, 0, bytes(min(_HEAD, size) if size else _HEAD))
+        tail = max(_HEAD, size - _HEAD)
+        if size > tail:
+            cls._put(drive, tail, bytes(size - tail))
+        drive.flush()
+        drive.update_properties()
+
+    def _send_to_drive(
+        self,
+        drive: windisk.RawFile,
+        opened: OpenedImage,
+        head: bytes,
+        chromeos: bool,
+        progress: ProgressCallback,
+    ) -> _Sent | None:
+        """Write the image in whole sectors, its first megabyte last; None if cancelled.
+
+        The first megabyte holds the partition table: written last, it shows
+        Windows the new partitions only once everything else is in place.
+        """
+        sector = drive.sector_size
+        digest = hashlib.sha256(head)
+        sent = len(head)
+        offset = len(head)
+        pending = bytearray()
+        last = -1
+        # A head shorter than _HEAD is the whole image.
+        while len(head) == _HEAD:
+            if self._cancelled:
+                return None
+            chunk = self._next_chunk(opened)
+            if not chunk:
+                break
+            digest.update(chunk)
+            sent += len(chunk)
+            pending += chunk
+            whole = len(pending) - len(pending) % sector
+            if whole:
+                self._put(drive, offset, bytes(pending[:whole]))
+                offset += whole
+                del pending[:whole]
+            percent = self._percent(opened, sent)
+            if percent != last:
+                progress(percent, "")
+                last = percent
+        if self._cancelled:
+            return None
+        if pending:
+            self._put(drive, offset, _padded(bytes(pending), sector))
+        self._put(drive, 0, _padded(head, sector))
+        drive.flush()
+        return _Sent(sent, digest.hexdigest(), chromeos)
+
+    @staticmethod
+    def _next_chunk(opened: OpenedImage) -> bytes:
+        try:
+            return opened.stream.read(CHUNK)
+        except READ_ERRORS as exc:
+            raise BackendError(
+                translate("image_writer", "Reading the image failed: {error}").format(error=exc)
+            ) from exc
+
+    @staticmethod
+    def _put(drive: windisk.RawFile, offset: int, data: bytes) -> None:
+        """Write whole sectors at ``offset``, in pieces the drive's buffer takes."""
+        size = getattr(drive, "size", 0)
+        if size and offset + len(data) > size:
+            # Only an image whose size was not known in advance gets here.
+            raise BackendError(
+                translate(
+                    "image_writer",
+                    "The drive {device} is too small for this image: the image is larger "
+                    "than the drive ({size} GB).",
+                ).format(device=drive.path, size=disks.format_gb(size))
+            )
+        for start in range(0, len(data), drive.buffer_size):
+            drive.write_at(offset + start, data[start : start + drive.buffer_size])
+
+    def _read_back(
+        self, drive: windisk.RawFile, size: int, progress: ProgressCallback
+    ) -> tuple[int, str] | None:
+        """How many of ``size`` bytes the drive gave back, and their SHA-256.
+
+        None when the user cancels.  85-99 % of the bar.
+        """
+        digest = hashlib.sha256()
+        offset = 0
+        last = -1
+        while offset < size:
+            if self._cancelled:
+                return None
+            count = min(drive.buffer_size, size - offset)
+            data = drive.read_at(offset, count + (-count % drive.sector_size))[:count]
+            digest.update(data)
+            offset += len(data)
+            if len(data) < count:
+                break  # the drive ended early: the comparison says so
+            percent = 85 + int(14 * offset / size)
+            if percent != last:
+                progress(percent, "")
+                last = percent
+        return offset, digest.hexdigest()
 
     @staticmethod
     def _percent(opened: OpenedImage, sent: int) -> int:
