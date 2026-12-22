@@ -27,8 +27,22 @@ Planned work is tracked in the
   ChromeOS image is recognised by its GPT partition names (`STATE`, `KERN-A`,
   `ROOT-A`) and gets a note on what to expect at first boot. Tested by writing
   `.bin`, `.zip` and `.xz` images to a loop device and comparing the bytes, not yet
-  with a real ChromeOS Flex or FydeOS image or on a real drive. Windows hosts are
-  not supported yet ([#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)).
+  with a real ChromeOS Flex or FydeOS image or on a real drive
+  ([#77](https://github.com/hackinglabs-stack/install-os-in-usb/pull/77)).
+- **Disk image mode from Windows**
+  ([#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)). The
+  program, already running as administrator, writes `\\.\PhysicalDriveN` itself
+  through `kernel32` (`core/windisk.py`), with nothing new to install: every volume
+  on the drive is locked and dismounted and stays locked to the end; the drive's
+  size and 512-byte sectors are checked before anything is written; the old
+  partition table is emptied first, so a run that stops halfway leaves an empty
+  drive; the image's first megabyte, its new partition table, is written last, so
+  Windows never mounts a partition of a half-written drive; then the drive is read
+  back unbuffered and compared with SHA-256. The run tells you to choose Cancel if
+  Windows offers to format the ChromeOS partitions. Tested with stand-ins for the
+  drive and, on Windows, the real unbuffered I/O on a temporary file; not yet on a
+  real drive. By [@Pietro00x](https://github.com/Pietro00x) in
+  [#79](https://github.com/hackinglabs-stack/install-os-in-usb/pull/79).
 
 ### Fixed
 
