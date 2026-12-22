@@ -47,6 +47,7 @@ MODULES: tuple[str, ...] = (
     "install_os_in_usb.core.proc",
     "install_os_in_usb.core.report",
     "install_os_in_usb.core.unmount",
+    "install_os_in_usb.core.windisk",
     "install_os_in_usb.gui.app",
     "install_os_in_usb.gui.worker",
     "install_os_in_usb.resources",

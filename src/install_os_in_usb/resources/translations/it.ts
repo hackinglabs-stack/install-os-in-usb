@@ -466,16 +466,24 @@ Vuoi interrompere e uscire?</translation>
         <translation>Il disco {device} è troppo piccolo per questa immagine: l&apos;immagine richiede {needed}, il disco ha {size}.</translation>
     </message>
     <message>
-        <source>Writing a disk image works only from Linux for now. From Windows, use Chromebook Recovery Utility, Rufus or balenaEtcher for this image.</source>
-        <translation>Per ora la scrittura di un&apos;immagine disco funziona solo da Linux. Da Windows, per questa immagine usa Chromebook Recovery Utility, Rufus o balenaEtcher.</translation>
-    </message>
-    <message>
         <source>coreutils / util-linux</source>
         <translation>coreutils / util-linux</translation>
     </message>
     <message>
         <source>Administrator rights</source>
         <translation>Privilegi di amministratore</translation>
+    </message>
+    <message>
+        <source>Writing a disk image from Windows needs administrator privileges: the program writes the whole drive itself. {hint}</source>
+        <translation>Per scrivere un&apos;immagine disco da Windows servono i privilegi di amministratore: il programma scrive da sé l&apos;intero disco. {hint}</translation>
+    </message>
+    <message>
+        <source>Writing a disk image works from Linux and Windows.</source>
+        <translation>La scrittura di un&apos;immagine disco funziona da Linux e da Windows.</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>sì</translation>
     </message>
     <message>
         <source>pkexec or sudo not found</source>
@@ -540,6 +548,30 @@ Vuoi interrompere e uscire?</translation>
     <message>
         <source>Image written.</source>
         <translation>Immagine scritta.</translation>
+    </message>
+    <message>
+        <source>Unrecognised drive name: {device}</source>
+        <translation>Nome del disco non riconosciuto: {device}</translation>
+    </message>
+    <message>
+        <source>Writing the image to {device}…</source>
+        <translation>Scrittura dell&apos;immagine su {device}…</translation>
+    </message>
+    <message>
+        <source>Image written to the drive. Reading it back to check it (this can take several minutes)…</source>
+        <translation>Immagine scritta sul disco. La rileggo per verificarla (può richiedere diversi minuti)…</translation>
+    </message>
+    <message>
+        <source>Check cancelled: the image was written, but not read back to check it.</source>
+        <translation>Verifica annullata: l&apos;immagine è stata scritta, ma non è stata riletta per verificarla.</translation>
+    </message>
+    <message>
+        <source>If Windows now offers to format a partition of the drive, choose Cancel: formatting it would break the system on the drive.</source>
+        <translation>Se ora Windows propone di formattare una partizione del disco, scegli Annulla: formattarla danneggerebbe il sistema sul disco.</translation>
+    </message>
+    <message>
+        <source>The drive {device} is too small for this image: the image is larger than the drive&apos;s {size} GB.</source>
+        <translation>Il disco {device} è troppo piccolo per questa immagine: l&apos;immagine supera i {size} GB del disco.</translation>
     </message>
     <message>
         <source>Writing the image failed (code {code}): {detail}</source>
@@ -1313,6 +1345,37 @@ Senza opzioni si apre la finestra del programma.
     <message>
         <source>TPM 2.0 not available: the emulator did not start.</source>
         <translation>TPM 2.0 non disponibile: l&apos;emulatore non è partito.</translation>
+    </message>
+</context>
+<context>
+    <name>windisk</name>
+    <message>
+        <source>The volume {volume} is on disk {number} and on another disk as well: nothing was done.</source>
+        <translation>Il volume {volume} si trova sul disco {number} e anche su un altro disco: non è stato fatto nulla.</translation>
+    </message>
+    <message>
+        <source>No volume of disk {number} is mounted.</source>
+        <translation>Nessun volume del disco {number} è montato.</translation>
+    </message>
+    <message>
+        <source>Cannot open the volume {volume}: {error}</source>
+        <translation>Impossibile aprire il volume {volume}: {error}</translation>
+    </message>
+    <message>
+        <source>{volume} locked and dismounted.</source>
+        <translation>{volume} bloccato e smontato.</translation>
+    </message>
+    <message>
+        <source>Windows cannot lock {volume}: a program is using it. Close the windows and programs that have files open on the drive, then try again. Nothing was written.</source>
+        <translation>Windows non riesce a bloccare {volume}: un programma lo sta usando. Chiudi le finestre e i programmi che hanno file aperti sul disco, poi riprova. Non è stato scritto nulla.</translation>
+    </message>
+    <message>
+        <source>Cannot open {device}: {error}</source>
+        <translation>Impossibile aprire {device}: {error}</translation>
+    </message>
+    <message>
+        <source>{device} is not the drive that was confirmed (another size): nothing was written.</source>
+        <translation>{device} non è il disco confermato (ha un&apos;altra dimensione): non è stato scritto nulla.</translation>
     </message>
 </context>
 <context>

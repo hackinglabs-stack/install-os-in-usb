@@ -342,20 +342,28 @@ and the internal disks of the PCs it boots on stay offline.
 ChromeOS Flex and FydeOS are not distributed as ISOs but as images of a whole disk
 (`.bin`, `.img`), usually zipped. Their makers have them written to a USB drive
 unchanged; the drive then starts the system, to try it or to install it on the PC's
-internal disk. The **Disk image as it is** mode does exactly that, from Linux:
+internal disk. The **Disk image as it is** mode does exactly that, from Linux or
+Windows:
 
 1. Choose the mode, then the image. `.bin`, `.img` and `.raw` are accepted, also
    packed as `.zip`, `.xz` or `.gz`: there is no need to unpack them first.
 2. Choose the drive (16 GB or more for ChromeOS Flex) and type the confirmation
-   word. The system asks for your password.
+   word. On Linux the system asks for your password; on Windows the program must
+   already run as administrator, as the installed program always does.
 3. The image is written, then read back from the drive and compared with what was
    sent (SHA-256): the run ends with "Image written." only if they match.
 
 What you get is the same drive the makers' own tools make. Google meant ChromeOS
 Flex run from the drive for trying it, with little room for files; installing it
 *onto* a USB drive as its target is not something Google offers. FydeOS asks for
-Secure Boot to be turned off. From Windows, use Chromebook Recovery Utility, Rufus
-or balenaEtcher for now ([#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)).
+Secure Boot to be turned off.
+
+On Windows, close any window showing the drive's files first: the program has to
+lock the drive's volumes, and stops before writing anything if a program keeps one
+in use. Once the image is written, Windows may offer to format partitions of the
+drive it cannot read; choose **Cancel**, or the system on the drive will not
+start. Writing from Windows has been tested only with a stand-in for the drive so
+far, not with a real one ([#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)).
 
 ## Warnings
 

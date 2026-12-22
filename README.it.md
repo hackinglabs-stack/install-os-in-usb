@@ -353,20 +353,28 @@ ChromeOS Flex e FydeOS non sono distribuiti come ISO ma come immagini di un disc
 intero (`.bin`, `.img`), di solito compresse in zip. Chi li produce li fa scrivere
 così come sono su un disco USB, che poi avvia il sistema per provarlo o per
 installarlo sul disco interno del PC. La modalità **Immagine disco così com'è** fa
-esattamente questo, da Linux:
+esattamente questo, da Linux o da Windows:
 
 1. Scegli la modalità, poi l'immagine. Sono accettati `.bin`, `.img` e `.raw`, anche
    compressi in `.zip`, `.xz` o `.gz`: non serve estrarli prima.
 2. Scegli il disco (16 GB o più per ChromeOS Flex) e scrivi la parola di conferma.
-   Il sistema chiede la password.
+   Su Linux il sistema chiede la password; su Windows il programma deve già essere
+   avviato come amministratore, come fa sempre il programma installato.
 3. L'immagine viene scritta, poi riletta dal disco e confrontata con quella inviata
    (SHA-256): l'esecuzione finisce con "Immagine scritta." solo se coincidono.
 
 Ottieni lo stesso disco che fanno gli strumenti ufficiali. Google ha pensato ChromeOS
 Flex usato dal disco per provarlo, con poco spazio per i file; installarlo *su* un
 disco USB come destinazione non è previsto da Google. FydeOS richiede di disattivare
-Secure Boot. Da Windows, per ora usa Chromebook Recovery Utility, Rufus o
-balenaEtcher ([#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)).
+Secure Boot.
+
+Su Windows, chiudi prima le finestre che mostrano i file del disco: il programma deve
+bloccare i volumi del disco, e si ferma prima di scrivere qualsiasi cosa se un
+programma ne tiene uno in uso. Scritta l'immagine, Windows potrebbe proporre di
+formattare partizioni del disco che non sa leggere; scegli **Annulla**, altrimenti il
+sistema sul disco non si avvierà. Finora la scrittura da Windows è stata provata solo
+con un sostituto del disco, non con un disco vero
+([#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)).
 
 ## Avvertenze
 

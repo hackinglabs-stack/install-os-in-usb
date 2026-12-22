@@ -14,6 +14,7 @@ import stat
 import struct
 import subprocess
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -160,12 +161,27 @@ def test_a_packed_image_of_unknown_size_is_not_refused(tmp_path):
     iw.check_fits(str(path), disk(10))
 
 
-def test_the_mode_is_registered_and_linux_only(monkeypatch):
+def test_the_mode_runs_on_linux_and_on_windows_as_administrator(monkeypatch):
     assert registry.is_available(InstallMode.IMAGE)
-    monkeypatch.setattr(iw.platform, "system", lambda: "Windows")
-    assert "Linux" in registry.host_problem(InstallMode.IMAGE)
     monkeypatch.setattr(iw.platform, "system", lambda: "Linux")
     assert registry.host_problem(InstallMode.IMAGE) == ""
+    monkeypatch.setattr(iw.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(iw.privileges, "is_elevated", lambda: True)
+    assert registry.host_problem(InstallMode.IMAGE) == ""
+    monkeypatch.setattr(iw.privileges, "is_elevated", lambda: False)
+    assert "amministratore" in registry.host_problem(InstallMode.IMAGE)
+    monkeypatch.setattr(iw.platform, "system", lambda: "Darwin")
+    assert "Windows" in registry.host_problem(InstallMode.IMAGE)
+
+
+def test_on_windows_the_only_requirement_is_administrator_rights(monkeypatch):
+    monkeypatch.setattr(iw.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(iw.privileges, "is_elevated", lambda: False)
+    (requirement,) = iw.check_requirements()
+    assert not requirement.found and requirement.detail
+    assert iw.missing_requirements() == [requirement]
+    monkeypatch.setattr(iw.privileges, "is_elevated", lambda: True)
+    assert iw.missing_requirements() == []
 
 
 # ----------------------------------------------------------------------
@@ -401,3 +417,177 @@ def test_an_invalid_xz_is_an_error_not_a_crash(monkeypatch, tmp_path, drive_node
     with pytest.raises(BackendError):
         run_backend(monkeypatch, tmp_path, image, fakes(tmp_path), drive_node)
     assert not (tmp_path / "drive").exists()
+
+
+# ----------------------------------------------------------------------
+# Windows: the program writes the drive itself, here a drive in memory
+# ----------------------------------------------------------------------
+class MemoryDrive:
+    """Stands in for windisk.PhysicalDrive: whole sectors, from a small buffer."""
+
+    def __init__(self, size: int, sector: int = 512, buffer_size: int = iw.CHUNK):
+        self.path = r"\\.\PhysicalDrive7"
+        self.size = size
+        self.sector_size = sector
+        self.buffer_size = buffer_size
+        self.data = bytearray(b"\xee" * size)
+        self.writes: list[tuple[int, int]] = []
+        self.flushed_after: int | None = None
+        self.corrupt = False
+        self.fail_at: int | None = None
+
+    def write_at(self, offset: int, data: bytes) -> None:
+        assert offset % self.sector_size == 0 and len(data) % self.sector_size == 0
+        assert 0 < len(data) <= self.buffer_size
+        if self.fail_at is not None and offset <= self.fail_at < offset + len(data):
+            raise OSError(5, "Access denied")
+        self.writes.append((offset, len(data)))
+        self.data[offset : offset + len(data)] = data
+
+    def read_at(self, offset: int, size: int) -> bytes:
+        assert offset % self.sector_size == 0 and size % self.sector_size == 0
+        data = bytes(self.data[offset : offset + size])
+        if self.corrupt and offset == 0:
+            data = b"X" + data[1:]
+        return data
+
+    def flush(self) -> None:
+        self.flushed_after = len(self.writes)
+
+
+def run_on_windows(monkeypatch, image: Path, drive: MemoryDrive, *, cancel_after: int = 0,
+                   expected_size: int | None = None):
+    """Run the backend as on Windows, with ``drive`` claimed by stand-in locks."""
+    monkeypatch.setattr(iw.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(iw.privileges, "is_elevated", lambda: True)
+    monkeypatch.setattr(iw.disks, "ensure_unchanged", lambda device, expected: None)
+    claimed: list[tuple[int, int]] = []
+
+    @contextmanager
+    def claim(number, expected, log, buffer_size):
+        claimed.append((number, expected))
+        log("E: locked and dismounted.")
+        yield drive
+
+    monkeypatch.setattr(iw.windisk, "claim", claim)
+    backend = iw.ImageWriterBackend()
+    events: list[tuple[int | None, str]] = []
+
+    def progress(percent, message):
+        events.append((percent, message))
+        if cancel_after and len(drive.writes) >= cancel_after:
+            backend.cancel()
+
+    expected = DiskIdentity(size_bytes=expected_size if expected_size is not None else drive.size)
+    code = backend.run(
+        InstallRequest(
+            iso_path=str(image), disk_device=drive.path, mode=InstallMode.IMAGE,
+            expected_disk=expected,
+        ),
+        progress,
+    )
+    assert claimed == [(7, expected.size_bytes)]
+    return code, events, backend
+
+
+@pytest.mark.parametrize("sector", [512, 4096])
+def test_on_windows_the_image_is_written_with_its_first_megabyte_last(
+    monkeypatch, tmp_path, sector
+):
+    data = chromeos_image(9 * 1024 * 1024 + 1000)
+    image = tmp_path / "chromeos_flex.bin.zip"
+    with zipfile.ZipFile(image, "w") as archive:
+        archive.writestr("chromeos_flex.bin", data)
+    drive = MemoryDrive(32 * 1024 * 1024, sector)
+    code, events, _ = run_on_windows(monkeypatch, image, drive)
+    assert code == 0
+    assert bytes(drive.data[: len(data)]) == data
+    # The last sector is padded with zeros, and nothing after it is touched.
+    end = len(data) + (-len(data) % sector)
+    assert bytes(drive.data[len(data) : end]) == bytes(end - len(data))
+    assert drive.data[end:] == b"\xee" * (drive.size - end)
+    # The partition table goes out last, then the drive is flushed.
+    assert drive.writes[-1] == (0, 1024 * 1024)
+    assert all(offset >= 1024 * 1024 for offset, _ in drive.writes[:-1])
+    assert drive.flushed_after == len(drive.writes)
+    messages = [m for _, m in events if m]
+    assert "E: locked and dismounted." in messages
+    assert any(m.startswith("Riconosciuta un'immagine ChromeOS") for m in messages)
+    assert any(m.startswith("Verificato") for m in messages)
+    assert any("Annulla" in m for m in messages)  # do not let Windows format it
+    assert events[-1] == (100, "Immagine scritta.")
+    percentages = [p for p, _ in events if p is not None]
+    assert percentages == sorted(percentages)
+
+
+def test_on_windows_an_image_smaller_than_a_megabyte_is_padded(monkeypatch, tmp_path):
+    image = tmp_path / "tiny.img"
+    image.write_bytes(b"\x01" * 1000)
+    drive = MemoryDrive(1024 * 1024, 4096)
+    code, events, _ = run_on_windows(monkeypatch, image, drive)
+    assert code == 0
+    assert drive.writes == [(0, 4096)]
+    assert bytes(drive.data[:4096]) == b"\x01" * 1000 + bytes(3096)
+    assert events[-1] == (100, "Immagine scritta.")
+
+
+def test_on_windows_a_drive_that_reads_back_wrong_is_an_error(monkeypatch, tmp_path):
+    image = tmp_path / "image.img"
+    image.write_bytes(os.urandom(3 * 1024 * 1024))
+    drive = MemoryDrive(8 * 1024 * 1024)
+    drive.corrupt = True
+    with pytest.raises(BackendError, match="difettoso o falso"):
+        run_on_windows(monkeypatch, image, drive)
+
+
+def test_on_windows_a_cancelled_write_never_writes_the_partition_table(monkeypatch, tmp_path):
+    image = tmp_path / "image.img"
+    image.write_bytes(os.urandom(3 * iw.CHUNK))
+    drive = MemoryDrive(32 * 1024 * 1024)
+    code, events, backend = run_on_windows(monkeypatch, image, drive, cancel_after=1)
+    assert code == 0 and backend.cancelled
+    assert all(offset >= 1024 * 1024 for offset, _ in drive.writes)
+    assert drive.data[: 1024 * 1024] == b"\xee" * (1024 * 1024)
+    assert events[-1][1].startswith("Annullato")
+
+
+def test_on_windows_a_failed_write_is_an_error_with_windows_words(monkeypatch, tmp_path):
+    image = tmp_path / "image.img"
+    image.write_bytes(os.urandom(3 * 1024 * 1024))
+    drive = MemoryDrive(8 * 1024 * 1024)
+    drive.fail_at = 2 * 1024 * 1024
+    with pytest.raises(BackendError, match="Access denied"):
+        run_on_windows(monkeypatch, image, drive)
+    assert drive.data[: 1024 * 1024] == b"\xee" * (1024 * 1024)
+
+
+def test_on_windows_an_image_larger_than_the_drive_stops_at_its_end(monkeypatch, tmp_path):
+    # .xz does not say how big the image is, so only the writing finds out.
+    image = tmp_path / "image.img.xz"
+    image.write_bytes(lzma.compress(b"\x02" * (5 * 1024 * 1024)))
+    drive = MemoryDrive(4 * 1024 * 1024)
+    with pytest.raises(BackendError, match="troppo piccolo"):
+        run_on_windows(monkeypatch, image, drive)
+    assert all(offset + size <= drive.size for offset, size in drive.writes)
+    assert drive.data[: 1024 * 1024] == b"\xee" * (1024 * 1024)
+
+
+def test_on_windows_the_confirmed_size_reaches_the_drive_check(monkeypatch, tmp_path):
+    image = tmp_path / "image.img"
+    image.write_bytes(b"\x03" * 4096)
+    drive = MemoryDrive(1024 * 1024)
+    run_on_windows(monkeypatch, image, drive, expected_size=15_931_539_456)
+
+
+def test_on_windows_a_drive_name_that_is_not_a_physical_drive_is_refused(monkeypatch, tmp_path):
+    image = tmp_path / "image.img"
+    image.write_bytes(b"\x03" * 4096)
+    monkeypatch.setattr(iw.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(iw.privileges, "is_elevated", lambda: True)
+    monkeypatch.setattr(iw.disks, "ensure_unchanged", lambda device, expected: None)
+    monkeypatch.setattr(iw.windisk, "claim", lambda *args: pytest.fail("claimed"))
+    with pytest.raises(BackendError, match="E:"):
+        iw.ImageWriterBackend().run(
+            InstallRequest(iso_path=str(image), disk_device="E:", mode=InstallMode.IMAGE),
+            lambda percent, message: None,
+        )
