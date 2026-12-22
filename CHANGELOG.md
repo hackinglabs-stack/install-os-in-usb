@@ -23,10 +23,14 @@ Planned work is tracked in the
   charge adds one file that gives any wired card (`en*`, `eth*`) an address by
   DHCP: `/etc/netplan/90-install-os-in-usb.yaml`, or
   `/etc/network/interfaces.d/install-os-in-usb`. Nothing is changed or removed.
-  It runs as one elevated script, so the system may ask for the password again.
-  Checked with the real `netplan generate` and `ifquery` on file-system images
-  mounted through loop devices (not on a real PC yet); Wi-Fi and the firmware some
-  cards need are not covered, and Windows hosts cannot do this.
+  It runs as one elevated script, so the system may ask for the password again;
+  that script checks again that the drive is the one confirmed, mounts with
+  `nosuid,nodev,noexec` and never follows a link out of the installed system. On
+  Debian without a desktop, a PC with no cable plugged in waits for DHCP at boot.
+  Checked with the real `netplan generate` and `ifup -n -a` and with ext4 and btrfs
+  images mounted through loop devices (not on a real PC yet; LVM only with
+  stand-in commands); Wi-Fi and the firmware some cards need are not covered, and
+  Windows hosts cannot do this.
 
 ## [0.5.0] – 2026-12-22
 

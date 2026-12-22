@@ -1160,6 +1160,10 @@ Senza opzioni si apre la finestra del programma.
         <translation>Macchina virtuale chiusa. Controllo dei file di avvio che ci sono ora sul disco (il programma non può sapere se l&apos;installazione è arrivata in fondo)…</translation>
     </message>
     <message>
+        <source>Warning: {error}.</source>
+        <translation>Attenzione: {error}.</translation>
+    </message>
+    <message>
         <source>Boot file check skipped: {error}</source>
         <translation>Controllo dei file di avvio saltato: {error}</translation>
     </message>

@@ -730,9 +730,13 @@ class VmBackend:
         """Make the wired network of an installed Linux system portable (#55)."""
         if not should_fix_network(request.iso_path, check):
             return
-        for line in portable_network.make_network_portable(
-            request.disk_device, request.expected_disk
-        ):
+        try:
+            lines = portable_network.make_network_portable(
+                request.disk_device, request.expected_disk
+            )
+        except Exception as exc:  # the drive is finished either way
+            lines = [translate("vm", "Warning: {error}.").format(error=exc)]
+        for line in lines:
             progress(None, line)
 
     @staticmethod

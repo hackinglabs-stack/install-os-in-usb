@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -118,7 +119,9 @@ def test_debian_without_a_desktop_gets_an_ifupdown_file(tmp_path):
     out = run_fix(root)
     written = (root / pn.IFUPDOWN_FILE).read_text()
     assert written == pn.IFUPDOWN_CONTENT
-    assert "allow-hotplug /en*=install-os-in-usb-wired" in written
+    # "auto": ifupdown expands patterns for "ifup -a" only (see the test
+    # with the real ifup below).
+    assert "auto /en*=install-os-in-usb-wired" in written
     assert "iface install-os-in-usb-wired inet dhcp" in written
     assert (root / "etc/network/interfaces").read_text() == DEBIAN_INTERFACES
     assert out == [
@@ -231,19 +234,136 @@ def test_an_unreadable_listing_is_an_error():
         pn.root_candidates("not json")
 
 
+def test_an_empty_netplan_directory_does_not_count(tmp_path):
+    # Debian with netplan.io installed but configured by ifupdown.
+    root = system(tmp_path, {"etc/network/interfaces": DEBIAN_INTERFACES})
+    (root / "etc/netplan").mkdir()
+    run_fix(root)
+    assert not (root / pn.NETPLAN_FILE).exists()
+    assert (root / pn.IFUPDOWN_FILE).exists()
+
+
+def test_the_ifupdown_file_is_read_by_the_real_ifup(tmp_path):
+    # "ifup -a" is what Debian's networking.service runs at boot; with
+    # "allow-hotplug" patterns it would bring up nothing but lo.
+    ifup = shutil.which("ifup") or shutil.which("ifup", path="/usr/sbin:/sbin")
+    net = Path("/sys/class/net")
+    cards = sorted(c.name for c in net.iterdir() if c.name.startswith(("en", "eth"))) if (
+        net.is_dir()
+    ) else []
+    if not ifup or not cards:
+        pytest.skip("needs ifupdown and a wired card")
+    interfaces = tmp_path / "interfaces"
+    interfaces.write_text("auto lo\niface lo inet loopback\n\n" + pn.IFUPDOWN_CONTENT)
+    result = subprocess.run(
+        [ifup, "-n", "-a", "-i", str(interfaces), "--state-dir", str(tmp_path)],
+        capture_output=True, text=True, check=False,
+    )
+    said = result.stdout + result.stderr
+    assert any(client in said for client in ("dhclient", "dhcpcd", "udhcpc")), said
+    assert cards[0] in said
+
+
+# ----------------------------------------------------------------------
+# Links on the drive must not lead root into this computer's files
+# ----------------------------------------------------------------------
+def test_a_netplan_directory_linked_outside_is_refused(tmp_path):
+    outside = tmp_path / "host-netplan"
+    outside.mkdir()
+    (outside / "50-cloud-init.yaml").write_text(UBUNTU_SERVER_NETPLAN)
+    root = system(tmp_path / "drive", {})
+    (root / "etc/netplan").symlink_to(outside)
+    run_fix(root)
+    assert sorted(p.name for p in outside.iterdir()) == ["50-cloud-init.yaml"]
+
+
+def test_an_etc_linked_outside_is_refused(tmp_path):
+    outside = tmp_path / "host-etc"
+    (outside / "network").mkdir(parents=True)
+    (outside / "network/interfaces").write_text(DEBIAN_INTERFACES)
+    root = tmp_path / "drive"
+    (root / "usr").mkdir(parents=True)
+    (root / "etc").symlink_to(outside)
+    run_fix(root)
+    assert not (outside / "network/interfaces.d").exists()
+
+
+def test_a_dangling_link_in_place_of_the_file_is_not_followed(tmp_path):
+    target = tmp_path / "host-sudoers-like"
+    root = system(tmp_path / "drive", {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    (root / pn.NETPLAN_FILE).symlink_to(target)
+    out = run_fix(root)
+    assert not target.exists()
+    assert out == ["netplan: /etc/netplan/90-install-os-in-usb.yaml is already there."]
+
+
+def test_a_linked_netplan_file_is_not_read(tmp_path):
+    # A FIFO or a host file behind a link would make grep block or read it.
+    host = tmp_path / "host.yaml"
+    host.write_text("network:\n  renderer: NetworkManager\n")
+    root = system(tmp_path / "drive", {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    (root / "etc/netplan/01-link.yaml").symlink_to(host)
+    os.mkfifo(root / "etc/netplan/02-fifo.yaml")
+    out = run_fix(root)
+    assert out[0].startswith("netplan: wrote")
+
+
+def test_a_failed_write_says_so_and_leaves_nothing_half_written(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("root can write into a read-only directory")
+    root = system(tmp_path, {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    (root / "etc/netplan").chmod(0o555)
+    try:
+        out = run_fix(root)
+    finally:
+        (root / "etc/netplan").chmod(0o755)
+    assert out == [
+        "netplan: could not write /etc/netplan/90-install-os-in-usb.yaml; nothing changed."
+    ]
+    assert sorted(p.name for p in (root / "etc/netplan").iterdir()) == ["50-cloud-init.yaml"]
+
+
+# ----------------------------------------------------------------------
+# The mounting script, with stand-in commands
+# ----------------------------------------------------------------------
+# The script checks with "[ -b ]" that the drive and its partitions are block
+# devices; loop devices exist on most Linux machines and CI runners, and the
+# stand-in commands never touch them.
+DISK, PART = "/dev/loop0", "/dev/loop1"
+needs_block = pytest.mark.skipif(
+    not (Path(DISK).is_block_device() and Path(PART).is_block_device()),
+    reason="needs /dev/loop0 and /dev/loop1",
+)
+
+
 def fake_bin(tmp_path: Path, **commands: str) -> dict[str, str]:
     bindir = tmp_path / "bin"
-    bindir.mkdir()
+    bindir.mkdir(exist_ok=True)
     for name, body in commands.items():
         path = bindir / name
         path.write_text("#!/bin/sh\n" + body + "\n")
         path.chmod(0o755)
-    return {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}"}
+    return {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "FAKE": str(tmp_path)}
 
 
-def run_mount(env: dict[str, str], *candidates: str) -> list[str]:
+# lsblk: the drive is 1000 bytes, serial ABC, and PART is its partition.
+LSBLK = f"""case "$*" in
+  *"-dnbo SIZE"*) echo 1000 ;;
+  *"-dno SERIAL"*) echo "  ABC" ;;
+  *"-no PKNAME -- {PART}"*) echo loop0 ;;
+  *"-no PKNAME"*) echo sda ;;
+esac"""
+# mount: the "file system" is the directory $FAKE/fs, copied in and back.
+MOUNT = 'eval "dir=\\${$#}"; cp -a "$FAKE/fs/." "$dir/"; echo "$*" >> "$FAKE/mounts"'
+UMOUNT = (
+    'eval "dir=\\${$#}"; rm -rf "$FAKE/fs"; mkdir "$FAKE/fs"; cp -a "$dir/." "$FAKE/fs/"; '
+    'find "$dir" -mindepth 1 -delete; echo "umount $dir" >> "$FAKE/mounts"'
+)
+
+
+def run_mount(env: dict[str, str], *args: str) -> list[str]:
     result = subprocess.run(
-        ["sh", "-c", pn.mount_script(), "sh", pn.fix_script(), *candidates],
+        ["sh", "-c", pn.mount_script(), "sh", pn.fix_script(), *args],
         capture_output=True,
         text=True,
         check=False,
@@ -253,49 +373,154 @@ def run_mount(env: dict[str, str], *candidates: str) -> list[str]:
     return result.stdout.splitlines()
 
 
+def drive(tmp_path: Path, files: dict[str, str]) -> dict[str, str]:
+    system(tmp_path / "fs", files)
+    return fake_bin(tmp_path, lsblk=LSBLK, mount=MOUNT, umount=UMOUNT, sync="exit 0")
+
+
+IDENTITY = (f"disk:{DISK}", "size:1000", "serial:ABC")
+
+
+@needs_block
+def test_the_whole_run_mounts_fixes_and_unmounts(tmp_path):
+    env = drive(tmp_path, {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    before = set(Path("/tmp").glob("install-os-in-usb-root.*"))
+    out = run_mount(env, *IDENTITY, f"fs:{PART}")
+    assert out == [
+        "netplan: wrote /etc/netplan/90-install-os-in-usb.yaml: "
+        "any wired card gets an address by DHCP."
+    ]
+    assert (tmp_path / "fs" / pn.NETPLAN_FILE).read_text() == pn.NETPLAN_CONTENT
+    mounts = (tmp_path / "mounts").read_text().splitlines()
+    assert mounts[0].startswith(f"-o rw,nosuid,nodev,noexec -- {PART} /tmp/install-os-in-usb-root.")
+    assert mounts[1].startswith("umount /tmp/install-os-in-usb-root.")
+    assert set(Path("/tmp").glob("install-os-in-usb-root.*")) == before
+
+
+@needs_block
+def test_ubuntus_btrfs_subvolume_is_found(tmp_path):
+    env = drive(tmp_path, {"@/etc/netplan/00-installer-config.yaml": UBUNTU_SERVER_NETPLAN})
+    (tmp_path / "fs/usr").rmdir()
+    (tmp_path / "fs/etc").rmdir()
+    (tmp_path / "fs/@/usr").mkdir()
+    run_mount(env, *IDENTITY, f"fs:{PART}")
+    assert (tmp_path / "fs/@" / pn.NETPLAN_FILE).exists()
+
+
+@needs_block
+def test_a_subvolume_linked_outside_is_not_a_root(tmp_path):
+    host = system(tmp_path / "host", {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    env = drive(tmp_path, {})
+    (tmp_path / "fs/usr").rmdir()
+    (tmp_path / "fs/etc").rmdir()
+    (tmp_path / "fs/@").symlink_to(host)
+    out = run_mount(env, *IDENTITY, f"fs:{PART}")
+    assert out == ["No installed Linux system was found on the drive."]
+    assert not (host / pn.NETPLAN_FILE).exists()
+
+
+@needs_block
+@pytest.mark.parametrize(
+    ("identity", "said"),
+    [
+        (("disk:/dev/sdz-gone", "size:1000", "serial:ABC"), "no longer there"),
+        ((f"disk:{DISK}", "size:2000", "serial:ABC"), "another size"),
+        ((f"disk:{DISK}", "size:1000", "serial:XYZ"), "another serial"),
+    ],
+)
+def test_a_drive_swapped_during_the_password_prompt_is_not_mounted(tmp_path, identity, said):
+    env = drive(tmp_path, {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    out = run_mount(env, *identity, f"fs:{PART}")
+    assert said in out[0]
+    assert not (tmp_path / "mounts").exists()
+
+
+@needs_block
+def test_a_partition_of_another_disk_is_not_mounted(tmp_path):
+    env = drive(tmp_path, {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    out = run_mount(env, *IDENTITY, f"fs:{DISK}")
+    assert out[0] == f"{DISK} is not on {DISK}: skipped."
+    assert not (tmp_path / "mounts").exists()
+
+
+@needs_block
 def test_a_partition_that_does_not_mount_is_skipped(tmp_path):
-    env = fake_bin(tmp_path, mount="exit 32", umount="exit 0")
-    assert run_mount(env, "fs:/dev/sdz2") == [
+    env = fake_bin(tmp_path, lsblk=LSBLK, mount="exit 32", umount="exit 0")
+    assert run_mount(env, *IDENTITY, f"fs:{PART}") == [
         "No installed Linux system was found on the drive."
     ]
 
 
+@needs_block
 def test_lvm_without_the_tools_is_said(tmp_path):
-    # PATH without lvm: the stand-in directory only, plus the shell's basics.
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    for tool in ("sh", "mktemp", "rmdir", "awk", "grep"):
-        found = subprocess.run(
-            ["sh", "-c", f"command -v {tool}"], capture_output=True, text=True, check=False
-        ).stdout.strip()
+    for tool in ("sh", "mktemp", "rmdir", "awk", "grep", "tr", "head", "readlink"):
+        found = shutil.which(tool)
         if found:
             (bindir / tool).symlink_to(found)
-    env = {**os.environ, "PATH": str(bindir)}
-    out = run_mount(env, "lvm:/dev/sdz3")
+    env = fake_bin(tmp_path, lsblk=LSBLK)
+    env["PATH"] = str(bindir)
+    out = run_mount(env, *IDENTITY, f"lvm:{PART}")
     assert out == [
-        "LVM tools are not installed: /dev/sdz3 not looked at.",
+        "LVM tools are not installed: the drive's volume groups were not looked at.",
         "No installed Linux system was found on the drive.",
     ]
 
 
+def fake_lvm(host_pvs: str, *, active: bool = False, host_fails: bool = False) -> str:
+    """A stand-in lvm: the drive's group "drive-vg" has one volume, PART."""
+    return f"""echo "$*" >> "$FAKE/lvm"
+case "$*" in
+  *"--help"*) echo "  --devices PV" ;;
+  "pvs --noheadings -o vg_name,pv_name") {"exit 5" if host_fails else f"printf '{host_pvs}'"} ;;
+  *"pvs --noheadings -o vg_name --devices"*) echo "  drive-vg" ;;
+  *"lvs --noheadings -o lv_active"*) {"echo '  active'" if active else "echo ''"} ;;
+  *"lvs --noheadings -o lv_path"*) echo "  {PART}" ;;
+  *vgchange*) exit 0 ;;
+esac"""
+
+
+@needs_block
+def test_lvm_is_activated_looked_at_and_deactivated(tmp_path):
+    env = drive(tmp_path, {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    fake_bin(tmp_path, lvm=fake_lvm("  hostvg /dev/sda3\\n"))
+    run_mount(env, *IDENTITY, f"lvm:{PART}")
+    calls = (tmp_path / "lvm").read_text().splitlines()
+    assert f"vgchange -ay drive-vg --devices {PART}" in calls
+    assert f"vgchange -an drive-vg --devices {PART}" in calls
+    assert (tmp_path / "fs" / pn.NETPLAN_FILE).exists()
+
+
+@needs_block
+def test_an_already_active_group_is_left_active(tmp_path):
+    env = drive(tmp_path, {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    fake_bin(tmp_path, lvm=fake_lvm("", active=True))
+    run_mount(env, *IDENTITY, f"lvm:{PART}")
+    calls = (tmp_path / "lvm").read_text()
+    assert "vgchange" not in calls
+
+
+@needs_block
 def test_a_volume_group_named_like_one_of_this_computer_is_left_alone(tmp_path):
-    # "pvs" for the drive answers "ubuntu-vg"; unrestricted, this computer
-    # has a "ubuntu-vg" of its own on /dev/nvme0n1p3.
-    env = fake_bin(
-        tmp_path,
-        lvm="""case "$*" in
-  *"pvs --noheadings -o vg_name,pv_name"*)
-    echo "  ubuntu-vg /dev/nvme0n1p3"
-    echo "  ubuntu-vg /dev/sdz3" ;;
-  *"pvs --noheadings -o vg_name"*) echo "  ubuntu-vg" ;;
-  *vgchange*) echo "vgchange called" >&2; exit 1 ;;
-esac""",
+    env = drive(tmp_path, {})
+    fake_bin(tmp_path, lvm=fake_lvm(f"  drive-vg /dev/nvme0n1p3\\n  drive-vg {PART}\\n"))
+    out = run_mount(env, *IDENTITY, f"lvm:{PART}")
+    assert out[0] == (
+        "This computer has a volume group called drive-vg too: the drive's was left alone."
     )
-    out = run_mount(env, "lvm:/dev/sdz3")
-    assert out == [
-        "This computer has a volume group called ubuntu-vg too: the drive's was left alone.",
-        "No installed Linux system was found on the drive.",
-    ]
+    assert "vgchange" not in (tmp_path / "lvm").read_text()
+
+
+@needs_block
+def test_when_this_computers_groups_cannot_be_listed_nothing_is_activated(tmp_path):
+    env = drive(tmp_path, {})
+    fake_bin(tmp_path, lvm=fake_lvm("", host_fails=True))
+    out = run_mount(env, *IDENTITY, f"lvm:{PART}")
+    assert out[0] == (
+        "This computer's volume groups could not be listed: the drive's were left alone."
+    )
+    assert "vgchange" not in (tmp_path / "lvm").read_text()
 
 
 # ----------------------------------------------------------------------
@@ -326,7 +551,9 @@ def test_make_network_portable_runs_the_scripts_elevated(monkeypatch):
     lines = pn.make_network_portable("/dev/sdz")
     elevated = calls[-1]
     assert elevated[:4] == ["pkexec", "sh", "-c", pn.mount_script()]
-    assert elevated[4:] == ["sh", pn.fix_script(), "fs:/dev/sdz2"]
+    assert elevated[4:] == [
+        "sh", pn.fix_script(), "disk:/dev/sdz", "size:", "serial:", "fs:/dev/sdz2"
+    ]
     assert lines[0].startswith("Rete via cavo sugli altri PC")
     assert lines[1].startswith("netplan: wrote")
 
