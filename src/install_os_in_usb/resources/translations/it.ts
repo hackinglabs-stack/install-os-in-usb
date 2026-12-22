@@ -729,6 +729,33 @@ Senza opzioni si apre la finestra del programma.
     </message>
 </context>
 <context>
+    <name>portable_network</name>
+    <message>
+        <source>unreadable answer from lsblk</source>
+        <translation>risposta di lsblk non leggibile</translation>
+    </message>
+    <message>
+        <source>Wired network on other PCs: looking for the installed system on the drive (the system may ask for your password)…</source>
+        <translation>Rete via cavo sugli altri PC: ricerca del sistema installato sul disco (il sistema potrebbe chiedere la password)…</translation>
+    </message>
+    <message>
+        <source>lsblk could not read {device}: {detail}</source>
+        <translation>lsblk non è riuscito a leggere {device}: {detail}</translation>
+    </message>
+    <message>
+        <source>No Linux partition on the drive: nothing to change.</source>
+        <translation>Nessuna partizione Linux sul disco: niente da modificare.</translation>
+    </message>
+    <message>
+        <source>Warning: the network configuration was not checked ({error}). If the drive has no wired network on another PC, see issue #55.</source>
+        <translation>Attenzione: configurazione di rete non controllata ({error}). Se sul disco manca la rete via cavo su un altro PC, vedi la segnalazione #55.</translation>
+    </message>
+    <message>
+        <source>Warning: the network configuration was not checked (code {code}). {detail}</source>
+        <translation>Attenzione: configurazione di rete non controllata (codice {code}). {detail}</translation>
+    </message>
+</context>
+<context>
     <name>privileges</name>
     <message>
         <source>Close the program and start it again by right-clicking it and choosing &quot;Run as administrator&quot;, or from its Start menu entry if you installed it.</source>
@@ -1131,6 +1158,10 @@ Senza opzioni si apre la finestra del programma.
     <message>
         <source>Virtual machine closed. Checking the boot files that are on the drive now (the program cannot know whether the installation reached the end)…</source>
         <translation>Macchina virtuale chiusa. Controllo dei file di avvio che ci sono ora sul disco (il programma non può sapere se l&apos;installazione è arrivata in fondo)…</translation>
+    </message>
+    <message>
+        <source>Warning: {error}.</source>
+        <translation>Attenzione: {error}.</translation>
     </message>
     <message>
         <source>Boot file check skipped: {error}</source>

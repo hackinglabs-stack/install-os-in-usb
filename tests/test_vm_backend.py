@@ -14,6 +14,15 @@ from install_os_in_usb.backends.base import BackendError, InstallMode, InstallRe
 from install_os_in_usb.core import i18n
 
 
+# The network fix after the virtual machine (#55) mounts partitions and asks
+# for a password: every test here sees it do nothing, unless it records it.
+@pytest.fixture(autouse=True)
+def no_network_fix(monkeypatch):
+    monkeypatch.setattr(
+        vm.portable_network, "make_network_portable", lambda device, expected=None: []
+    )
+
+
 def make_request(iso: str, **kwargs) -> InstallRequest:
     options = {"disk_device": "/dev/sdz", "mode": InstallMode.VM}
     options.update(kwargs)
@@ -1237,3 +1246,24 @@ def test_qemu_output_keeps_its_untranslated_prefix(patched_vm, monkeypatch, fake
     patched_vm.run(make_request(fake_iso), lambda p, m: lines.append(m))
     assert "QEMU: boot ok" in lines
     assert "Starting the virtual machine…" in lines
+
+
+def test_the_network_is_made_portable_after_the_boot_files(patched_vm, monkeypatch, fake_iso):
+    order: list[str] = []
+    monkeypatch.setattr(
+        vm.esp, "check_fallback_loader",
+        lambda d: order.append("boot") or vm.esp.BootCheck("ok"),
+    )
+    monkeypatch.setattr(vm.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        vm.portable_network, "make_network_portable",
+        lambda device, expected=None: order.append(f"network {device}") or ["rete: fatto"],
+    )
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess(["ok\n"]))
+    events: list[tuple[int | None, str]] = []
+    assert patched_vm.run(make_request(fake_iso), lambda p, m: events.append((p, m))) == 0
+    assert order == ["boot", "network /dev/sdz"]
+    messages = [m for _, m in events]
+    # The fix's lines come before the closing line.
+    assert messages.index("rete: fatto") < len(messages) - 1
+    assert events[-1][0] == 100
