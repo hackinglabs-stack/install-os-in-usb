@@ -59,7 +59,7 @@ from install_os_in_usb.backends.base import (
     Requirement,
 )
 from install_os_in_usb.core import disks, drivecheck, privileges, proc, unmount, windisk
-from install_os_in_usb.core.i18n import translate
+from install_os_in_usb.core.i18n import format_decimal, translate
 
 # The images this mode writes, and what they may be packed in.
 IMAGE_SUFFIXES = (".bin", ".img", ".raw")
@@ -296,10 +296,21 @@ def _too_small(device: str, needed: int, capacity: int) -> BackendError:
             "image_writer",
             "The drive {device} is too small for this image: the image needs {needed} GB, "
             "the drive has {size} GB.",
-        ).format(
-            device=device, needed=disks.format_gb(needed), size=disks.format_gb(capacity)
-        )
+        ).format(device=device, needed=_gb_up(needed), size=disks.format_gb(capacity))
     )
+
+
+def _gb_up(size: int) -> str:
+    """Like :func:`disks.format_gb`, rounded up: what an image needs is never understated.
+
+    Rounded down like the drive, an 8.05 GB image would "need 8 GB" of a drive
+    that "has 8 GB".
+    """
+    step = disks.GB // 10
+    tenths = -(-size // step)
+    if tenths % 10 == 0:
+        return str(tenths // 10)
+    return format_decimal(tenths / 10, 1)
 
 
 def _win_code(exc: OSError) -> int | None:
@@ -830,7 +841,10 @@ class ImageWriterBackend:
                             "image_writer",
                             "The image was written, but reading it back to check it failed "
                             "(code {code}): {detail}. Write it again to be sure.",
-                        ).format(code=_win_code(exc), detail=exc.strerror or exc)
+                        ).format(
+                            code=_win_code(exc),
+                            detail=windisk.without_full_stop(exc.strerror or exc),
+                        )
                     ) from exc
         except windisk.Cancelled:
             return 0  # cancelled while waiting for a volume: nothing written

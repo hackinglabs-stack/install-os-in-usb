@@ -148,6 +148,18 @@ def disk(size: int) -> disks.Disk:
     )
 
 
+@pytest.mark.parametrize(
+    ("needed", "capacity", "said"),
+    [
+        (8_053_063_680, 8_004_304_896, "richiede 8,1 GB, il disco ha 8 GB"),
+        (8_000_000_001, 7_999_999_999, "richiede 8,1 GB, il disco ha 7,9 GB"),
+        (16_000_000_000, 15_931_539_456, "richiede 16 GB, il disco ha 15,9 GB"),
+    ],
+)
+def test_too_small_never_says_the_image_needs_what_the_drive_has(needed, capacity, said):
+    assert said in str(iw._too_small("/dev/sdz", needed, capacity))
+
+
 def test_a_drive_smaller_than_the_image_is_refused(tmp_path):
     path = tmp_path / "image.bin"
     path.write_bytes(b"\0" * 4096)
@@ -629,6 +641,33 @@ def test_on_windows_a_cancelled_write_leaves_an_empty_partition_table(monkeypatc
     assert all(offset >= MIB for offset, _ in drive.writes[2:])
     assert drive.data[:MIB] == bytes(MIB)
     assert events[-1][1].startswith("Annullato")
+    # The table is empty: formatting the drive is now the right thing to do.
+    assert not any("scegli Annulla" in m for m in messages(events))
+
+
+def test_on_windows_a_cancel_before_the_first_write_leaves_the_drive_alone(
+    monkeypatch, tmp_path
+):
+    """Cancel pressed while the drive was checked or its volumes locked."""
+    image = tmp_path / "image.img"
+    image.write_bytes(b"\x03" * 4096)
+    drive = MemoryDrive(4 * MIB)
+    monkeypatch.setattr(iw.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(iw.privileges, "is_elevated", lambda: True)
+    monkeypatch.setattr(iw.disks, "ensure_unchanged", lambda device, expected: None)
+    backend = iw.ImageWriterBackend()
+
+    @contextmanager
+    def claim(number, expected, log, buffer_size, stop):
+        backend.cancel()  # every lock was taken: no Cancelled from the wait
+        yield drive
+
+    monkeypatch.setattr(iw.windisk, "claim", claim)
+    request = InstallRequest(iso_path=str(image), disk_device=drive.path, mode=InstallMode.IMAGE)
+    assert backend.run(request, lambda percent, message: None) == 0
+    assert backend.cancelled
+    assert drive.writes == [] and drive.events == []
+    assert drive.data == b"\xee" * drive.size
 
 
 def test_on_windows_a_cancel_while_reading_back_still_warns_about_formatting(
@@ -672,19 +711,22 @@ def test_on_windows_a_failed_write_is_an_error_with_windows_words(monkeypatch, t
     image.write_bytes(os.urandom(3 * MIB))
     drive = MemoryDrive(8 * MIB)
     drive.fail_at = 2 * MIB
+    run = Run()
     with pytest.raises(BackendError, match=r"Scrittura dell'immagine non riuscita .*Access denied"):
-        run_on_windows(monkeypatch, image, drive)
+        run_on_windows(monkeypatch, image, drive, run)
     assert drive.data[:MIB] == bytes(MIB)
+    assert not any("scegli Annulla" in m for m in messages(run.events))
 
 
 def test_on_windows_a_failed_read_back_is_not_called_a_failed_write(monkeypatch, tmp_path):
     image, _ = chromeos_zip(tmp_path, 2 * MIB)
     drive = MemoryDrive(8 * MIB)
-    drive.read_error = OSError(1167, "The device is not connected")
+    drive.read_error = OSError(1167, "The device is not connected.")
     run = Run()
     with pytest.raises(BackendError, match="è stata scritta, ma la rilettura") as error:
         run_on_windows(monkeypatch, image, drive, run)
     assert "1167" in str(error.value)
+    assert ".." not in str(error.value)  # Windows's own full stop is not doubled
     assert drive.writes[-1] == (0, MIB)  # the whole image is on the drive
     assert any("scegli Annulla" in m for m in messages(run.events))
 

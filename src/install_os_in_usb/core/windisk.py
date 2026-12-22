@@ -104,6 +104,11 @@ LOCK_DELAY_S = 0.5
 _INVALID_HANDLE = ctypes.c_void_p(-1).value
 
 
+def without_full_stop(error: object) -> str:
+    """Windows ends its error texts with a full stop; a sentence that goes on does not."""
+    return str(error).rstrip(" .")
+
+
 class Cancelled(Exception):
     """The user cancelled while the volumes were being locked: nothing was written."""
 
@@ -356,7 +361,7 @@ def lock_volumes(
                     "windisk",
                     "Windows could not list the volumes of disk {number}: {error}. Nothing "
                     "was written.",
-                ).format(number=number, error=exc)
+                ).format(number=number, error=without_full_stop(exc))
             ) from exc
         if not volumes:
             log(translate("windisk", "No volume of disk {number} is mounted.").format(

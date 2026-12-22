@@ -188,8 +188,9 @@ def test_volumes_windows_cannot_list_stop_the_run_before_anything(monkeypatch):
         raise OSError(21, "The device is not ready")
 
     monkeypatch.setattr(windisk, "volume_names", broken)
-    with pytest.raises(BackendError, match="2"):
+    with pytest.raises(BackendError, match="2") as error:
         windisk.lock_volumes(2, lambda line: None)
+    assert ".." not in str(error.value)
     assert kernel.calls == []
 
 
