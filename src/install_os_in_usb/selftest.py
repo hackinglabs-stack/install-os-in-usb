@@ -30,6 +30,7 @@ MODULES: tuple[str, ...] = (
     "install_os_in_usb",
     "install_os_in_usb.backends.base",
     "install_os_in_usb.backends.linux_offline",
+    "install_os_in_usb.backends.portable_network",
     "install_os_in_usb.backends.registry",
     "install_os_in_usb.backends.unattend",
     "install_os_in_usb.backends.vm",

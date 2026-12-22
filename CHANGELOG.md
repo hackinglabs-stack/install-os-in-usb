@@ -10,6 +10,24 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+### Fixed
+
+- **VM mode: a Linux drive gets a wired network on other PCs**
+  ([#55](https://github.com/hackinglabs-stack/install-os-in-usb/issues/55)). Some
+  installers configure the virtual machine's network card by its name — Ubuntu
+  Server's writes `enp0s2` in `/etc/netplan/50-cloud-init.yaml`, Debian's without
+  a desktop writes it in `/etc/network/interfaces` — so on a PC whose card has
+  another name nothing configured it. After the virtual machine closes, on a Linux
+  host, the program now looks for the installed system on the drive (ext4, XFS,
+  btrfs, and LVM as Ubuntu Server lays it out), and where NetworkManager is not in
+  charge adds one file that gives any wired card (`en*`, `eth*`) an address by
+  DHCP: `/etc/netplan/90-install-os-in-usb.yaml`, or
+  `/etc/network/interfaces.d/install-os-in-usb`. Nothing is changed or removed.
+  It runs as one elevated script, so the system may ask for the password again.
+  Checked with the real `netplan generate` and `ifquery` on file-system images
+  mounted through loop devices (not on a real PC yet); Wi-Fi and the firmware some
+  cards need are not covered, and Windows hosts cannot do this.
+
 ## [0.5.0] – 2026-12-22
 
 **Beta.** The program erases the drive you point it at. Use it only with drives and

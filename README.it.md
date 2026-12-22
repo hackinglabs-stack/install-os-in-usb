@@ -262,6 +262,14 @@ firmware da installare dopo ([#55](https://github.com/hackinglabs-stack/install-
 è quella pensata per un disco che passa da un PC all'altro. La finestra lo ricorda nel
 registro quando scegli una ISO live Linux in modalità VM, prima di cancellare qualcosa.
 
+**Da un computer Linux, la rete via cavo viene sistemata alla chiusura della macchina
+virtuale.** Alcuni installatori (Ubuntu Server, Debian senza desktop) configurano la
+scheda di rete della macchina virtuale con il suo nome, così su un altro PC nessuna
+scheda risultava configurata. Chiusa la macchina virtuale, il programma cerca il
+sistema installato sul disco (potrebbe chiedere di nuovo la password) e, solo se la
+rete non è gestita da NetworkManager, aggiunge un file che dà un indirizzo via DHCP a
+qualunque scheda di rete via cavo. Non cambia nient'altro; il Wi-Fi non è coperto.
+
 **Con le ISO di Windows 11** servono un TPM 2.0 **e Secure Boot**. Se `swtpm` è
 installato (Debian/Ubuntu: `sudo apt install swtpm`) la macchina virtuale fornisce
 automaticamente un TPM emulato. Per Secure Boot metti la spunta a **Secure Boot**

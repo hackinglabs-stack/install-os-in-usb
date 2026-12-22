@@ -41,7 +41,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from install_os_in_usb.backends import unattend
+from install_os_in_usb.backends import portable_network, unattend
 from install_os_in_usb.backends.base import (
     BackendError,
     InstallRequest,
@@ -297,10 +297,11 @@ def linux_portability_note(iso_path: str) -> str:
     so a distribution that installs firmware for the devices it detects -
     Debian does, for Wi-Fi and many network cards - leaves out what the PCs
     the drive will actually run on need (#55: the first drive this program
-    made started on a notebook with neither ethernet nor Wi-Fi).  Nothing in
-    VM mode can fix that afterwards; the user can only be told, before
-    carrying the drive away, and pointed at the mode that is built for it
-    when there is one.
+    made started on a notebook with neither ethernet nor Wi-Fi).  VM mode
+    adds no firmware afterwards (:mod:`portable_network` fixes only a wired
+    network configured by name, and only from a Linux host); the user can
+    only be told, before carrying the drive away, and pointed at the mode
+    that is built for it when there is one.
 
     Only file names are read, as :func:`looks_like_windows_iso` does.  An ISO
     that is not recognised gets no note: saying nothing beats a warning about
@@ -334,6 +335,20 @@ def linux_portability_note(iso_path: str) -> str:
             "the distribution's firmware package (often called linux-firmware).",
         )
     return ""
+
+
+def should_fix_network(iso_path: str, check: esp.BootCheck) -> bool:
+    """Whether to look for an installed Linux system's network after the VM.
+
+    Only on a Linux host (Windows cannot mount the installed system), only
+    for an ISO that is not Windows, and not when the drive plainly holds no
+    installed system (no EFI partition, or no boot loader on it).
+    """
+    if platform.system() != "Linux":
+        return False
+    if check.status in ("missing", "no-esp"):
+        return False
+    return not looks_like_windows_iso(iso_path)
 
 
 def closing_message(check: esp.BootCheck) -> str:
@@ -704,8 +719,21 @@ class VmBackend:
         check = self._check_boot_files(request)
         for line in check.lines:
             progress(None, line)
+        self._fix_network(request, check, progress)
         progress(100, closing_message(check))
         return code
+
+    @staticmethod
+    def _fix_network(
+        request: InstallRequest, check: esp.BootCheck, progress: ProgressCallback
+    ) -> None:
+        """Make the wired network of an installed Linux system portable (#55)."""
+        if not should_fix_network(request.iso_path, check):
+            return
+        for line in portable_network.make_network_portable(
+            request.disk_device, request.expected_disk
+        ):
+            progress(None, line)
 
     @staticmethod
     def _check_boot_files(request: InstallRequest) -> esp.BootCheck:

@@ -255,6 +255,14 @@ installed afterwards ([#55](https://github.com/hackinglabs-stack/install-os-in-u
 one built for a drive that moves between PCs. The window reminds you of this in its
 log when you choose a Linux live ISO in VM mode, before anything is erased.
 
+**From a Linux computer, the wired network is fixed when the virtual machine
+closes.** Some installers (Ubuntu Server, Debian without a desktop) configure the
+virtual machine's network card by its name, so on another PC no card was
+configured at all. After the virtual machine closes, the program looks for the
+installed system on the drive — it may ask for your password again — and, only if
+NetworkManager is not in charge, adds one file that gives any wired card an address
+by DHCP. It changes nothing else; Wi-Fi is not covered.
+
 **Windows 11 ISOs** need a TPM 2.0 **and Secure Boot**. When `swtpm` is installed
 (Debian/Ubuntu: `sudo apt install swtpm`) the virtual machine provides an emulated
 TPM automatically. For Secure Boot, tick **Secure Boot** in the advanced options:
