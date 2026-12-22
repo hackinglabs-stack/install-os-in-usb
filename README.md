@@ -185,15 +185,14 @@ operating system installed on the USB device inside a virtual machine, directly 
 a PC that is already running, without restarting it. Plug in the USB drive, the
 program opens a window (QEMU) and the system installed on the drive starts there:
 not a live version, but that very system, in which you work and save files as on
-any computer. When
-you close it, you will be able to **save** your data and changes or **discard**
-them: then the drive will stay as it was before the session, and the program will
-also delete the temporary files and logs it left on the host computer.
+any computer. When you close it, you will be able to **save** your data and changes
+or **discard** them: then the drive will stay as it was before the session, and the
+program will also delete the temporary files and logs it left on the host computer.
 
 One limit to know now: the program can remove its own traces, but it cannot promise
 that the host keeps no others (system logs, paging files, data an SSD keeps
-internally after a deletion). This feature is not available yet; the study and the work are tracked
-in [#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78).
+internally after a deletion). This feature is not available yet; the study and the
+work are tracked in [#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78).
 
 ### Examples
 
