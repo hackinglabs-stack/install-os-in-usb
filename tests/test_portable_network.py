@@ -348,6 +348,7 @@ def fake_bin(tmp_path: Path, **commands: str) -> dict[str, str]:
 
 # lsblk: the drive is 1000 bytes, serial ABC, and PART is its partition.
 LSBLK = f"""case "$*" in
+  *"RM,TRAN"*) echo "1 usb" ;;
   *"-dnbo SIZE"*) echo 1000 ;;
   *"-dno SERIAL"*) echo "  ABC" ;;
   *"-no PKNAME -- {PART}"*) echo loop0 ;;

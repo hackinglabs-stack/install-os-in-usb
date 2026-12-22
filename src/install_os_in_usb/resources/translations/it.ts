@@ -73,6 +73,10 @@ Finora solo un disco prodotto da questo programma (in modalità macchina virtual
         <translation>Offline Windows (senza macchina virtuale, da Windows)</translation>
     </message>
     <message>
+        <source>Disk image as it is (.bin, .img: ChromeOS Flex, FydeOS…)</source>
+        <translation>Immagine disco così com&apos;è (.bin, .img: ChromeOS Flex, FydeOS…)</translation>
+    </message>
+    <message>
         <source>John Smith</source>
         <translation>Mario Rossi</translation>
     </message>
@@ -191,6 +195,10 @@ Finora solo un disco prodotto da questo programma (in modalità macchina virtual
     <message>
         <source>ISO images</source>
         <translation>Immagini ISO</translation>
+    </message>
+    <message>
+        <source>Disk images (ChromeOS Flex, FydeOS…)</source>
+        <translation>Immagini disco (ChromeOS Flex, FydeOS…)</translation>
     </message>
     <message>
         <source>No USB drive found</source>
@@ -437,6 +445,105 @@ Vuoi interrompere e uscire?</translation>
     <message>
         <source>Warning: the boot files could not be checked ({error}). If the drive does not start on another PC, choose it from the firmware&apos;s boot menu.</source>
         <translation>Attenzione: controllo dei file di avvio non riuscito ({error}). Se il disco non si avvia su un altro PC, sceglilo dal menu di avvio del firmware.</translation>
+    </message>
+</context>
+<context>
+    <name>image_writer</name>
+    <message>
+        <source>The zip file must contain exactly one disk image (.bin, .img or .raw); this one contains {count}.</source>
+        <translation>Il file zip deve contenere esattamente un&apos;immagine disco (.bin, .img o .raw); questo ne contiene {count}.</translation>
+    </message>
+    <message>
+        <source>Cannot read {path}: {error}</source>
+        <translation>Impossibile leggere {path}: {error}</translation>
+    </message>
+    <message>
+        <source>Not a disk image this mode can write: {path}. Choose a .bin, .img or .raw file, or one packed as .zip, .xz or .gz.</source>
+        <translation>Non è un&apos;immagine disco che questa modalità può scrivere: {path}. Scegli un file .bin, .img o .raw, oppure uno compresso in .zip, .xz o .gz.</translation>
+    </message>
+    <message>
+        <source>The drive {device} is too small for this image: the image needs {needed}, the drive has {size}.</source>
+        <translation>Il disco {device} è troppo piccolo per questa immagine: l&apos;immagine richiede {needed}, il disco ha {size}.</translation>
+    </message>
+    <message>
+        <source>Writing a disk image works only from Linux for now. From Windows, use Chromebook Recovery Utility, Rufus or balenaEtcher for this image.</source>
+        <translation>Per ora la scrittura di un&apos;immagine disco funziona solo da Linux. Da Windows, per questa immagine usa Chromebook Recovery Utility, Rufus o balenaEtcher.</translation>
+    </message>
+    <message>
+        <source>coreutils / util-linux</source>
+        <translation>coreutils / util-linux</translation>
+    </message>
+    <message>
+        <source>Administrator rights</source>
+        <translation>Privilegi di amministratore</translation>
+    </message>
+    <message>
+        <source>pkexec or sudo not found</source>
+        <translation>pkexec o sudo non trovati</translation>
+    </message>
+    <message>
+        <source>The drive now holds exactly the image: start the PC from it as its maker describes.</source>
+        <translation>Il disco contiene ora esattamente l&apos;immagine: avvia il PC da lì come indicato da chi l&apos;ha prodotta.</translation>
+    </message>
+    <message>
+        <source>ChromeOS image: start the PC from the drive and choose whether to try the system or install it on the PC&apos;s internal disk (installing erases that disk). Run from the drive, ChromeOS Flex is meant for trying it, with little room for files.</source>
+        <translation>Immagine ChromeOS: avvia il PC dal disco e scegli se provare il sistema o installarlo sul disco interno del PC (l&apos;installazione cancella quel disco). Usato direttamente dal disco, ChromeOS Flex serve per provarlo, con poco spazio per i file.</translation>
+    </message>
+    <message>
+        <source>FydeOS asks for Secure Boot to be turned off in the PC&apos;s firmware settings.</source>
+        <translation>FydeOS richiede di disattivare Secure Boot nelle impostazioni del firmware del PC.</translation>
+    </message>
+    <message>
+        <source>Missing: {names}</source>
+        <translation>Mancano: {names}</translation>
+    </message>
+    <message>
+        <source>Opening the image {path}…</source>
+        <translation>Apertura dell&apos;immagine {path}…</translation>
+    </message>
+    <message>
+        <source>The image is empty.</source>
+        <translation>L&apos;immagine è vuota.</translation>
+    </message>
+    <message>
+        <source>Recognised a ChromeOS disk image (ChromeOS Flex, FydeOS or similar).</source>
+        <translation>Riconosciuta un&apos;immagine ChromeOS (ChromeOS Flex, FydeOS o simili).</translation>
+    </message>
+    <message>
+        <source>Image sent. Waiting for the drive to finish writing, then reading it back to check it (this can take several minutes)…</source>
+        <translation>Immagine inviata. Attendo che il disco finisca di scrivere, poi la rileggo per verificarla (può richiedere diversi minuti)…</translation>
+    </message>
+    <message>
+        <source>The drive has not finished after {hours} hours. It may still be in use: do not unplug it until its light stops, then write it again.</source>
+        <translation>Il disco non ha finito dopo {hours} ore. Potrebbe essere ancora in uso: non scollegarlo finché la sua spia non si ferma, poi scrivi di nuovo l&apos;immagine.</translation>
+    </message>
+    <message>
+        <source>Writing the image to {device} (the system may ask for your password)…</source>
+        <translation>Scrittura dell&apos;immagine su {device} (il sistema potrebbe chiedere la password)…</translation>
+    </message>
+    <message>
+        <source>The drive does not hold the image: {written} bytes written of the {sent} sent, or the bytes read back differ. The drive may be faulty or fake: try another one.</source>
+        <translation>Il disco non contiene l&apos;immagine: {written} byte scritti dei {sent} inviati, oppure i byte riletti sono diversi. Il disco potrebbe essere difettoso o falso: prova con un altro.</translation>
+    </message>
+    <message>
+        <source>Reading the image failed: {error}</source>
+        <translation>Lettura dell&apos;immagine non riuscita: {error}</translation>
+    </message>
+    <message>
+        <source>Cancelled. The drive holds part of the image and will not start: write it again or format it.</source>
+        <translation>Annullato. Il disco contiene solo una parte dell&apos;immagine e non si avvierà: scrivila di nuovo oppure formatta il disco.</translation>
+    </message>
+    <message>
+        <source>Checked: the {count} bytes read back from the drive are the image&apos;s (SHA-256 {sha}).</source>
+        <translation>Verificato: i {count} byte riletti dal disco sono quelli dell&apos;immagine (SHA-256 {sha}).</translation>
+    </message>
+    <message>
+        <source>Image written.</source>
+        <translation>Immagine scritta.</translation>
+    </message>
+    <message>
+        <source>Writing the image failed (code {code}): {detail}</source>
+        <translation>Scrittura dell&apos;immagine non riuscita (codice {code}): {detail}</translation>
     </message>
 </context>
 <context>

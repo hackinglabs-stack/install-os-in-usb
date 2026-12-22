@@ -21,6 +21,7 @@
 | `resources/` | L'icona del programma e le traduzioni (`translations/<lingua>.ts`), distribuite dentro il pacchetto. |
 | `gui/app.py` | L'unica finestra: modulo, registro, barra di avanzamento, conferme. |
 | `gui/worker.py` | `QThread` che esegue un backend e riporta i risultati con i segnali. |
+| `core/drivecheck.py` | Il controllo del disco che ogni script shell con privilegi ripete dopo la richiesta della password: stessa dimensione, stesso numero di serie, partizioni su quel disco. |
 | `core/disks.py` | Rilevazione dei dischi rimovibili (`lsblk` su Linux, `Get-Disk` su Windows) e i controlli che tengono il programma lontano dal disco sbagliato (vedi *Sicurezza dei dischi*). |
 | `core/privileges.py` | Elevazione dei privilegi: `pkexec`/`sudo` su Linux, UAC su Windows; come è stata avviata questa build, per dire come riavviarla da amministratore. |
 | `core/unmount.py` | Libera il disco di destinazione prima della scrittura. |
@@ -36,6 +37,7 @@
 | `backends/linux_offline.py` | Motore offline Debian/Ubuntu (v0.2): GPT, unsquashfs, chroot, GRUB UEFI rimovibile. |
 | `backends/portable_network.py` | Dopo la modalità VM, su un host Linux: aggiunge a un sistema Linux installato, il cui installatore ha configurato per nome la scheda virtuale, una configurazione della rete via cavo valida per qualunque scheda (#55). |
 | `backends/windows_offline.py` | Motore offline Windows (v0.3, da Windows): diskpart, DISM, unattend.xml, SAN policy, bcdboot. |
+| `backends/image_writer.py` | Modalità immagine disco (da Linux): scrive sul disco un'immagine già pronta (ChromeOS Flex, FydeOS; `.bin`/`.img`/`.raw`, anche in `.zip`/`.xz`/`.gz`) con un unico `dd ... conv=fsync` con privilegi, poi rilegge i byte e ne confronta lo SHA-256; riconosce un'immagine ChromeOS dai nomi delle partizioni GPT. |
 | `backends/unattend.py` | I file di risposte di Windows, come funzioni pure: quello che la modalità VM passa all'installazione e quello scritto in un'immagine applicata. |
 | `backends/windows_zones.py` | I nomi IANA dei fusi orari e il fuso di Windows a cui ciascuno appartiene. Generato da `packaging/update_windows_zones.py` a partire da Unicode CLDR e dal database tz di IANA, entrambi fissati per versione e checksum; lo script si rifiuta di scrivere una tabella che non copre quella versione di tz. Non si modifica a mano. |
 

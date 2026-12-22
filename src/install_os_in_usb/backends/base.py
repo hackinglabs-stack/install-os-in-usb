@@ -13,6 +13,7 @@ class InstallMode(StrEnum):
     VM = "vm"
     LINUX_OFFLINE = "linux_offline"
     WINDOWS_OFFLINE = "windows_offline"
+    IMAGE = "image"
 
 
 class BackendError(RuntimeError):

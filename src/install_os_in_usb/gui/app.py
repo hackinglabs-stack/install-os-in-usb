@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from install_os_in_usb import __version__, resources
-from install_os_in_usb.backends import registry, vm
+from install_os_in_usb.backends import image_writer, registry, vm
 from install_os_in_usb.backends.base import (
     OFFERED_LOCALES,
     OFFERED_TIME_ZONES,
@@ -174,6 +174,12 @@ class MainWindow(QMainWindow):
         self.mode_combo.addItem(
             translate("MainWindow", "Offline Windows (without a virtual machine, from Windows)"),
             InstallMode.WINDOWS_OFFLINE.value,
+        )
+        self.mode_combo.addItem(
+            translate(
+                "MainWindow", "Disk image as it is (.bin, .img: ChromeOS Flex, FydeOS…)"
+            ),
+            InstallMode.IMAGE.value,
         )
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
         row.addWidget(self.mode_combo, 1)
@@ -347,7 +353,11 @@ class MainWindow(QMainWindow):
             )
         # Both checks run before the confirmation dialog, while nothing has
         # been touched: afterwards the drive would already be gone.
-        disks.check_capacity(os.path.getsize(iso), disk, mode)
+        if mode is InstallMode.IMAGE:
+            # Written as it is: the drive needs the image's own size, no more.
+            image_writer.check_fits(iso, disk)
+        else:
+            disks.check_capacity(os.path.getsize(iso), disk, mode)
         disks.check_not_source(iso, disk)
         return InstallRequest(
             iso_path=iso,
@@ -383,7 +393,7 @@ class MainWindow(QMainWindow):
         VM mode returns the defaults untouched: its installer asks these
         questions itself and ignores whatever is in this form.
         """
-        if mode is InstallMode.VM:
+        if mode in (InstallMode.VM, InstallMode.IMAGE):
             return UserSettings()
         username = self.username_edit.text().strip()
         if not username:
@@ -418,10 +428,10 @@ class MainWindow(QMainWindow):
     def _on_mode_changed(self) -> None:
         """Show only the settings the selected mode actually uses."""
         mode = InstallMode(self.mode_combo.currentData())
-        offline = mode is not InstallMode.VM
-        self.user_box.setVisible(offline)
+        # The image mode writes a finished system: nothing to ask, nothing to tune.
+        self.user_box.setVisible(mode in (InstallMode.LINUX_OFFLINE, InstallMode.WINDOWS_OFFLINE))
         self.user_form.setRowVisible(self.edition_edit, mode is InstallMode.WINDOWS_OFFLINE)
-        self.advanced_box.setVisible(not offline)
+        self.advanced_box.setVisible(mode is InstallMode.VM)
         if not registry.is_available(mode):
             try:
                 registry.backend_for(mode)
@@ -456,12 +466,31 @@ class MainWindow(QMainWindow):
             self,
             translate("MainWindow", "Select ISO"),
             "",
-            _file_filter(translate("MainWindow", "ISO images"), "*.iso"),
+            ";;".join(
+                (
+                    _file_filter(translate("MainWindow", "ISO images"), "*.iso"),
+                    _file_filter(
+                        translate("MainWindow", "Disk images (ChromeOS Flex, FydeOS…)"),
+                        " ".join(image_writer.FILE_PATTERNS),
+                    ),
+                    _file_filter(translate("MainWindow", "All files"), "*"),
+                )
+            ),
+            self._preferred_filter(),
         )
         if path:
             self.iso_edit.setText(path)
             self._log(translate("MainWindow", "Selected ISO: {path}").format(path=path))
             self._log_iso_note()
+
+    def _preferred_filter(self) -> str:
+        """The file dialog opens on the kind of file the chosen mode takes."""
+        if InstallMode(self.mode_combo.currentData()) is InstallMode.IMAGE:
+            return _file_filter(
+                translate("MainWindow", "Disk images (ChromeOS Flex, FydeOS…)"),
+                " ".join(image_writer.FILE_PATTERNS),
+            )
+        return _file_filter(translate("MainWindow", "ISO images"), "*.iso")
 
     def _refresh_disks(self) -> None:
         self.disk_combo.clear()

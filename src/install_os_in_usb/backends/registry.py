@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from install_os_in_usb.backends import linux_offline, vm, windows_offline
+from install_os_in_usb.backends import image_writer, linux_offline, vm, windows_offline
 from install_os_in_usb.backends.base import BackendError, InstallMode, Requirement
 from install_os_in_usb.core.i18n import translate
 
@@ -28,6 +28,7 @@ _ENGINES: dict[InstallMode, tuple[Callable[[], object], Callable[[], list[Requir
         windows_offline.WindowsOfflineBackend,
         windows_offline.check_requirements,
     ),
+    InstallMode.IMAGE: (image_writer.ImageWriterBackend, image_writer.check_requirements),
 }
 
 # Shown when a mode has no engine, so the message names the mode the user
@@ -66,6 +67,7 @@ def backend_for(mode: InstallMode) -> object:
 _HOST_CHECKS: dict[InstallMode, Callable[[], str]] = {
     InstallMode.LINUX_OFFLINE: linux_offline.host_problem,
     InstallMode.WINDOWS_OFFLINE: windows_offline.host_problem,
+    InstallMode.IMAGE: image_writer.host_problem,
 }
 
 
