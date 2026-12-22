@@ -11,7 +11,7 @@
 Install a complete operating system (Windows or Linux) on an external USB drive
 starting from an ISO file, from Windows 11 or Ubuntu/Debian, with a graphical interface.
 
-> ## ⚠ BETA — v0.4.3, under development and testing
+> ## ⚠ BETA — v0.5.0, under development and testing
 >
 > **This program erases the drive you point it at.** Use it only with drives and
 > data you can afford to lose, and keep a backup.
@@ -43,21 +43,21 @@ your machine is as valuable as a patch. If you do want to write code, the
 
 Every release carries ready-made packages, so neither Python nor pip is needed.
 
-### [⬇ Download version 0.4.3](https://github.com/hackinglabs-stack/install-os-in-usb/releases/tag/v0.4.3)
+### [⬇ Download version 0.5.0](https://github.com/hackinglabs-stack/install-os-in-usb/releases/tag/v0.5.0)
 
 Click the file for your system to download it; the link above is the release page,
 with the notes. All releases so far are betas published as pre-releases, which
 GitHub's "latest release" link skips, so the files are linked here directly.
-`<ver>` in the commands below is the release version, here `0.4.3`:
+`<ver>` in the commands below is the release version, here `0.5.0`:
 
 | Package | For | File |
 |---|---|---|
-| Windows installer | Windows 10/11, 64-bit | [`install-os-in-usb-0.4.3-setup.exe`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.4.3/install-os-in-usb-0.4.3-setup.exe) |
-| Windows portable | Windows 10/11, 64-bit, nothing to install | [`install-os-in-usb-0.4.3-windows-x64.zip`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.4.3/install-os-in-usb-0.4.3-windows-x64.zip) |
-| AppImage | 64-bit (x86_64) Linux with glibc 2.34+: Ubuntu 22.04, Debian 12, Fedora 35 or newer | [`install-os-in-usb-0.4.3-x86_64.AppImage`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.4.3/install-os-in-usb-0.4.3-x86_64.AppImage) |
-| Debian package | Debian 12, Ubuntu 24.04 LTS or newer, 64-bit (PySide6 included) | [`install-os-in-usb_0.4.3_amd64.deb`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.4.3/install-os-in-usb_0.4.3_amd64.deb) |
-| Fedora package | Fedora (current releases) | [`install-os-in-usb-0.4.3-1.noarch.rpm`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.4.3/install-os-in-usb-0.4.3-1.noarch.rpm) |
-| Arch Linux package | Arch Linux and derivatives | [`install-os-in-usb-0.4.3-1-any.pkg.tar.zst`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.4.3/install-os-in-usb-0.4.3-1-any.pkg.tar.zst) |
+| Windows installer | Windows 10/11, 64-bit | [`install-os-in-usb-0.5.0-setup.exe`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-setup.exe) |
+| Windows portable | Windows 10/11, 64-bit, nothing to install | [`install-os-in-usb-0.5.0-windows-x64.zip`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-windows-x64.zip) |
+| AppImage | 64-bit (x86_64) Linux with glibc 2.34+: Ubuntu 22.04, Debian 12, Fedora 35 or newer | [`install-os-in-usb-0.5.0-x86_64.AppImage`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-x86_64.AppImage) |
+| Debian package | Debian 12, Ubuntu 24.04 LTS or newer, 64-bit (PySide6 included) | [`install-os-in-usb_0.5.0_amd64.deb`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb_0.5.0_amd64.deb) |
+| Fedora package | Fedora (current releases) | [`install-os-in-usb-0.5.0-1.noarch.rpm`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-1.noarch.rpm) |
+| Arch Linux package | Arch Linux and derivatives | [`install-os-in-usb-0.5.0-1-any.pkg.tar.zst`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-1-any.pkg.tar.zst) |
 
 The packages contain the program, not the system tools it drives: QEMU, the UEFI
 firmware and the partitioning tools come from your system, as listed under
@@ -233,7 +233,7 @@ tests/                 # automated tests
 - [x] **v0.2** – Offline mode for Debian/Ubuntu with user creation, reachable from the interface
 - [x] **[v0.3](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/2)** – Offline mode for Windows 10/11 from a Windows host (DISM + bcdboot + unattend.xml), portable installs and boot check in VM mode, drive safety checks
 - [x] **[v0.4](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/3)** – Packages: AppImage and `.deb` for Linux, installer and portable zip for Windows
-- [ ] **[v0.5](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/4)** – Interface internationalisation (Italian and English) and visual redesign · *the interface now speaks the computer's language (English or Italian, English for any other); still open: [the command-line help](https://github.com/hackinglabs-stack/install-os-in-usb/issues/63). Translations into more languages are welcome — see [CONTRIBUTING](CONTRIBUTING.md#adding-a-language)*
+- [x] **[v0.5](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/4)** – Interface internationalisation: the program speaks the computer's language (English or Italian, English for any other). Translations into more languages are welcome — see [CONTRIBUTING](CONTRIBUTING.md#adding-a-language) · *the visual redesign planned with it has not started and moves to the road to v1.0*
 - [ ] **v1.0** – First stable release
 
 ## Using VM mode

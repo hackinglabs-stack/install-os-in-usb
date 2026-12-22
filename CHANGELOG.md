@@ -10,6 +10,19 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+## [0.5.0] – 2026-12-22
+
+**Beta.** The program erases the drive you point it at. Use it only with drives and
+data you can afford to lose, and please
+[report what happens](https://github.com/hackinglabs-stack/install-os-in-usb/issues/1).
+The English interface has been checked by the automated tests and on the build
+machines, not yet on a real desktop set to English: reports are welcome.
+
+This release was built with
+[@Pietro00x](https://github.com/Pietro00x) and
+[@h55n](https://github.com/h55n), whose first contribution moved the self-test
+to the catalog.
+
 ### Added
 
 - **The interface speaks the computer's language: English or Italian**
@@ -559,7 +572,8 @@ so never point it at a drive whose contents matter.
 Thank you to [@flaviomartil](https://github.com/flaviomartil), the project's first
 external contributor.
 
-[Unreleased]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.0...v0.4.1

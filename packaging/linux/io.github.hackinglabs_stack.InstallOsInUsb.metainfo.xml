@@ -59,6 +59,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.5.0" date="2026-12-22" type="development">
+      <description>
+        <p>The interface speaks the computer's language: English, or Italian on a computer set to Italian. More languages can be added without code.</p>
+      </description>
+    </release>
     <release version="0.4.3" date="2026-12-16" type="development">
       <description>
         <p>The Debian package installs on Debian 12 and Ubuntu 24.04 LTS too, with PySide6 inside, and there are packages for Fedora and Arch Linux.</p>
