@@ -49,7 +49,7 @@ import platform
 import subprocess
 
 from install_os_in_usb.backends.base import BackendError
-from install_os_in_usb.core import disks, privileges, proc
+from install_os_in_usb.core import disks, drivecheck, privileges, proc
 from install_os_in_usb.core.disks import DiskIdentity
 from install_os_in_usb.core.i18n import translate
 
@@ -246,25 +246,7 @@ cleanup() {
 }
 trap 'cleanup' EXIT
 trap 'exit 1' HUP INT TERM PIPE
-trim() { printf '%s' "$1" | tr -d ' \t\n'; }
-if [ -z "$disk" ] || [ ! -b "$disk" ]; then
-  echo "The drive is no longer there: nothing was mounted."
-  exit 0
-fi
-if [ -n "$size" ] && [ "$(trim "$(lsblk -dnbo SIZE -- "$disk" 2>/dev/null)")" != "$size" ]; then
-  echo "$disk is not the drive that was confirmed (another size): nothing was mounted."
-  exit 0
-fi
-if [ -n "$serial" ] \
-    && [ "$(trim "$(lsblk -dno SERIAL -- "$disk" 2>/dev/null)")" != "$(trim "$serial")" ]; then
-  echo "$disk is not the drive that was confirmed (another serial): nothing was mounted."
-  exit 0
-fi
-disk_name=${disk##*/}
-of_drive() {
-  [ -b "$1" ] && [ "$(trim "$(lsblk -no PKNAME -- "$1" 2>/dev/null | head -n 1)")" = "$disk_name" ]
-}
-found=0
+@IDENTITY_CHECK@found=0
 try_root() {
   base=$(readlink -f -- "$1") || return 1
   for r in "$1" "$1/@" "$1/root" "$1/@rootfs"; do
@@ -366,7 +348,7 @@ if [ "$found" = 0 ]; then
   echo "No installed Linux system was found on the drive."
 fi
 exit 0
-"""
+""".replace("@IDENTITY_CHECK@", drivecheck.IDENTITY_CHECK)
 
 
 def root_candidates(lsblk_json: str) -> list[str]:
@@ -453,9 +435,7 @@ def make_network_portable(device: str, expected_disk: DiskIdentity | None = None
                     "No Linux partition on the drive: nothing to change.",
                 ),
             ]
-        size = expected_disk.size_bytes if expected_disk else 0
-        serial = expected_disk.serial if expected_disk else ""
-        identity = [f"disk:{device}", f"size:{size or ''}", f"serial:{serial}"]
+        identity = drivecheck.identity_args(device, expected_disk)
         command = privileges.elevate_command(
             ["sh", "-c", mount_script(), "sh", fix_script(), *identity, *candidates]
         )

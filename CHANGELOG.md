@@ -10,6 +10,21 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+### Added
+
+- **Disk image mode: ChromeOS Flex, FydeOS and other ready-made images.** These
+  systems ship as images of a whole disk (`.bin`, `.img`), not ISOs, and are meant
+  to be written to a USB drive unchanged. The new mode does that from Linux: it
+  reads `.bin`, `.img` and `.raw` directly or from the `.zip`, `.xz` or `.gz` they
+  come in, checks the drive before and again after the password prompt, writes
+  with `dd ... conv=fsync`, then reads the bytes back and compares their SHA-256
+  with what was sent, so "Image written." means the drive holds the image. A
+  ChromeOS image is recognised by its GPT partition names (`STATE`, `KERN-A`,
+  `ROOT-A`) and gets a note on what to expect at first boot. Tested by writing
+  `.bin`, `.zip` and `.xz` images to a loop device and comparing the bytes, not yet
+  with a real ChromeOS Flex or FydeOS image or on a real drive. Windows hosts are
+  not supported yet ([#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)).
+
 ### Fixed
 
 - **VM mode: a Linux drive gets a wired network on other PCs**

@@ -858,3 +858,44 @@ def test_no_note_for_an_iso_that_is_not_linux(window, monkeypatch, fake_iso):
     _choose(window, monkeypatch, fake_iso)
     assert "ISO selezionata" in window.log.toPlainText()
     assert "adattato all'hardware della macchina virtuale" not in window.log.toPlainText()
+
+
+# ----------------------------------------------------------------------
+# Disk image mode (ChromeOS Flex, FydeOS)
+# ----------------------------------------------------------------------
+def test_image_mode_asks_for_nothing_but_the_file_and_the_drive(window):
+    select_mode(window, InstallMode.IMAGE)
+    assert window.user_box.isVisibleTo(window) is False
+    assert window.advanced_box.isVisibleTo(window) is False
+
+
+def test_image_mode_builds_a_request_without_an_account(window, tmp_path):
+    image = tmp_path / "chromeos_flex.bin"
+    image.write_bytes(b"\0" * 4096)
+    window.iso_edit.setText(str(image))
+    select_mode(window, InstallMode.IMAGE)
+    request = window.build_request()
+    assert request.mode is InstallMode.IMAGE
+    assert request.user.username == ""
+
+
+def test_image_mode_checks_the_image_size_not_three_times_it(window, tmp_path, monkeypatch):
+    # The other modes want three times the ISO; an image is written as it is.
+    image = tmp_path / "fydeos.img"
+    image.write_bytes(b"\0" * 4096)
+    window.iso_edit.setText(str(image))
+    select_mode(window, InstallMode.IMAGE)
+    checked = []
+    monkeypatch.setattr(gui_app.image_writer, "check_fits", lambda path, disk: checked.append(path))
+    monkeypatch.setattr(
+        gui_app.disks, "check_capacity", lambda *a: pytest.fail("ISO rule used for an image")
+    )
+    window.build_request()
+    assert checked == [str(image)]
+
+
+def test_the_file_dialog_opens_on_images_in_image_mode(window):
+    select_mode(window, InstallMode.IMAGE)
+    assert "*.bin" in window._preferred_filter()
+    select_mode(window, InstallMode.VM)
+    assert window._preferred_filter().endswith("(*.iso)")

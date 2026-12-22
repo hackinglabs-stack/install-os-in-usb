@@ -29,6 +29,7 @@ from install_os_in_usb.core.i18n import translate
 MODULES: tuple[str, ...] = (
     "install_os_in_usb",
     "install_os_in_usb.backends.base",
+    "install_os_in_usb.backends.image_writer",
     "install_os_in_usb.backends.linux_offline",
     "install_os_in_usb.backends.portable_network",
     "install_os_in_usb.backends.registry",
@@ -37,6 +38,7 @@ MODULES: tuple[str, ...] = (
     "install_os_in_usb.backends.windows_offline",
     "install_os_in_usb.backends.windows_zones",
     "install_os_in_usb.core.disks",
+    "install_os_in_usb.core.drivecheck",
     "install_os_in_usb.core.esp",
     "install_os_in_usb.core.fatimage",
     "install_os_in_usb.core.hostsettings",
