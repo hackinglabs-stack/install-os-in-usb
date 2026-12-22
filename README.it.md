@@ -168,18 +168,21 @@ disco. Non è una chiavetta "live": il sistema è installato davvero, con il tuo
 account, i tuoi programmi e i tuoi file, e ogni modifica resta.
 
 Il disco di destinazione può essere una chiavetta USB, un **disco o SSD esterno USB**
-(consigliato: SSD su USB 3.0 o superiore) oppure un **SSD SATA o M.2** collegato al PC
-con un adattatore USB.
+(consigliato: SSD su USB 3.0 o superiore) oppure un **SSD SATA o M.2 interno**. Un SSD
+interno si collega al PC con un adattatore USB **solo mentre il programma lo prepara**:
+poi si monta nel PC e funziona come qualsiasi disco interno.
 
 ### Come si usa il disco preparato
 
 1. **Avvio da USB.** Colleghi il disco a un PC, lo riavvii e scegli l'avvio da USB nel
    menu di avvio del firmware: il PC parte dal sistema installato sul disco e lavora
    con il proprio hardware.
-2. **Disco da montare nel PC.** Prepari un SSD SATA o M.2 collegato con un adattatore
-   USB, poi lo monti dentro il PC e lo accendi: il PC trova il sistema operativo già
-   installato. Resta solo da completarlo con i driver della macchina e con i
-   programmi che servono.
+2. **Disco interno.** Togli l'SSD SATA o M.2 dall'adattatore, lo monti nello slot
+   SATA o M.2 del PC e accendi il PC: il firmware UEFI lo avvia come un normale disco
+   interno, senza nessuna chiavetta o adattatore USB. Il PC trova il sistema operativo
+   già installato; resta solo da completarlo con i driver della macchina e con i
+   programmi che servono. Se il PC ha altri dischi, scegli questo nel menu di avvio o
+   mettilo per primo nell'ordine di avvio del firmware.
 
 ### In sviluppo: avvio portatile in una finestra
 

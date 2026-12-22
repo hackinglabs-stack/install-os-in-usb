@@ -162,18 +162,21 @@ system**, Windows or Linux, from the system's ISO file or its disk image. It is 
 your files, and every change stays.
 
 The target can be a USB stick, an **external USB hard disk or SSD** (recommended: an
-SSD on USB 3.0 or faster), or a **SATA or M.2 SSD** connected to the PC through a USB
-adapter.
+SSD on USB 3.0 or faster), or an **internal SATA or M.2 SSD**. An internal SSD is
+connected through a USB adapter **only while the program prepares it**: then it is
+fitted in the PC and works like any internal disk.
 
 ### How the prepared drive is used
 
 1. **Boot from USB.** Plug the drive into a PC, restart it and choose the USB drive
    in the firmware's boot menu: the PC starts the system installed on the drive and
    runs it on its own hardware.
-2. **Fit the drive inside a PC.** Prepare a SATA or M.2 SSD connected through a USB
-   adapter, then fit it inside the PC and switch it on: the PC finds the operating
-   system already installed. All that is left is adding that machine's drivers and
-   the software you need.
+2. **Internal disk.** Take the SATA or M.2 SSD out of the adapter, fit it in the PC's
+   SATA or M.2 slot and switch the PC on: the UEFI firmware boots it like any
+   internal disk, with no USB stick or adapter involved. The PC finds the operating
+   system already installed; all that is left is adding that machine's drivers and
+   the software you need. If the PC has other disks, choose this one in the boot
+   menu or put it first in the firmware's boot order.
 
 ### In development: portable run in a window
 
