@@ -52,6 +52,17 @@ Planned work is tracked in the
   stand-in commands); Wi-Fi and the firmware some cards need are not covered, and
   Windows hosts cannot do this.
 
+### Documentation
+
+- **Both READMEs say what the program is for.** A new section explains the two ways
+  a prepared drive is used (booted from USB, or an SSD fitted inside a PC), the
+  portable run in development
+  ([#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78)) with its
+  limits, and examples: a portable system of your own, repair centres testing
+  hardware, diagnosis, data recovery, network and forensic analysis, privacy. A
+  table says which mode to choose, "How it works" lists the disk image mode, and the
+  roadmap shows v0.6 and v0.7.
+
 ## [0.5.0] – 2026-12-22
 
 **Beta.** The program erases the drive you point it at. Use it only with drives and

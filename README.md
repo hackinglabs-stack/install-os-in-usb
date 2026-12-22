@@ -154,13 +154,68 @@ selected mode's requirements at the top.
 The pip route under [Installation (development)](https://github.com/hackinglabs-stack/install-os-in-usb#installation-development) stays,
 for developers and for systems without a package.
 
-## Goal
+## What it is for
+
+Install OS in USB prepares a **bootable drive with a complete, installed operating
+system**, Windows or Linux, from the system's ISO file or its disk image. It is not a
+"live" stick: the system is really installed, with your account, your programs and
+your files, and every change stays.
+
+The target can be a USB stick, an **external USB hard disk or SSD** (recommended: an
+SSD on USB 3.0 or faster), or a **SATA or M.2 SSD** connected to the PC through a USB
+adapter.
+
+### How the prepared drive is used
+
+1. **Boot from USB.** Plug the drive into a PC, restart it and choose the USB drive
+   in the firmware's boot menu: the PC starts the system installed on the drive and
+   runs it on its own hardware.
+2. **Fit the drive inside a PC.** Prepare a SATA or M.2 SSD connected through a USB
+   adapter, then fit it inside the PC and switch it on: the PC finds the operating
+   system already installed. All that is left is adding that machine's drivers and
+   the software you need.
+
+### In development: portable run in a window
+
+On any PC that is already running, plug in the USB drive and the operating system
+installed on it starts in a window (QEMU), without restarting the PC. It is the
+installed system, not a live one: you work and save files as on any computer. When
+you close it, you choose to **save** your data and changes or to **discard** them:
+then the drive stays as it was before the session, and the program also deletes the
+temporary files and logs it left on the host computer.
+
+One limit to know now: the program can remove its own traces, but it cannot promise
+that the host keeps no others (system logs, paging files, data an SSD keeps
+internally after a deletion). This feature is not available yet; the work is tracked
+in [#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78).
+
+### Examples
+
+- **Your computer in your pocket:** an external drive with your own operating system,
+  files and programs, ready to start anywhere.
+- **Repair centres and IT technicians:** prepare an SSD with the system already
+  installed and fit it in a customer's PC, or boot a known-good system from USB to
+  **test the hardware** and tell a faulty component from a broken installation.
+- **Diagnosing and repairing** operating systems, **data recovery** and **network
+  analysis**, with the tools installed on the portable drive and nothing to install
+  on the PC under examination.
+- **Forensic analysis:** a working environment outside the PC being examined. Its
+  internal disk stays untouched only if it is never mounted read-write; Windows
+  installed by the program keeps the internal disks of the PC it starts on offline.
+  Analysis with legal value still needs its own procedures and write blockers.
+- **Privacy and security:** a system of your own, separate from the one on the
+  computer you are using.
+- **Trying a system** (a new Windows version, a Linux distribution, ChromeOS Flex)
+  without touching the PC's internal disk, or **giving an old PC a new life**.
+
+### In short
 
 1. Open the program.
-2. Pick the ISO file (Windows 10/11, Ubuntu, Debian, other distributions).
-3. Pick the target USB drive.
+2. Pick the ISO file (Windows 10/11, Ubuntu, Debian, other distributions) or the
+   disk image (ChromeOS Flex, FydeOS).
+3. Pick the target drive.
 4. Follow the installation in a window: language, user, password, and so on.
-5. When it finishes, the USB drive boots on any (UEFI) PC.
+5. When it finishes, the drive boots on any (UEFI) PC.
 
 ## Preview
 
@@ -176,14 +231,25 @@ for developers and for systems without a package.
 
 ## How it works
 
-Three modes: one that works for every system, and two offline ones that write the
-drive directly:
+Four modes: one that works for every system, two offline ones that write the drive
+directly, and one that writes a ready-made disk image:
 
 | Mode | Supported systems | How |
 |---|---|---|
 | **VM** (generic engine) | Any ISO | Runs the native installer inside QEMU, with the USB drive passed through as a raw physical disk. The installation happens inside the program's window. |
 | **Offline Debian/Ubuntu** (fast) | Debian/Ubuntu live ISOs, from a Linux host | Extracts the system from the ISO straight onto the drive and configures user, language and bootloader without a virtual machine. Pick the mode, fill in the account form, and the drive is written directly. |
 | **Offline Windows** (fast) | Windows 10/11 ISOs, from a Windows host | Applies one edition of the image with DISM, writes the boot files with `bcdboot` and an answer file with your account, so the first boot goes straight to your desktop. No Setup, so no TPM or Secure Boot bypass is needed. |
+| **Disk image** | ChromeOS Flex, FydeOS and other `.bin`/`.img` images, from a Linux host | Writes the image to the drive as it is, also from a `.zip`, `.xz` or `.gz`, then reads the drive back and checks the bytes match. |
+
+### Which mode should I use?
+
+| You want to… | Mode |
+|---|---|
+| Install Windows 10/11 and you are on Windows | **Offline Windows**: the fastest, the first boot goes straight to the desktop |
+| Install Windows from Linux | **Virtual machine** |
+| Install Debian or Ubuntu on a drive used on several PCs | **Offline Debian/Ubuntu** (from Linux) |
+| Install another Linux distribution, or any other system | **Virtual machine** |
+| Prepare a drive with ChromeOS Flex or FydeOS | **Disk image** (from Linux) |
 
 ## Requirements
 
@@ -234,6 +300,8 @@ tests/                 # automated tests
 - [x] **[v0.3](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/2)** – Offline mode for Windows 10/11 from a Windows host (DISM + bcdboot + unattend.xml), portable installs and boot check in VM mode, drive safety checks
 - [x] **[v0.4](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/3)** – Packages: AppImage and `.deb` for Linux, installer and portable zip for Windows
 - [x] **[v0.5](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/4)** – Interface internationalisation: the program speaks the computer's language (English or Italian, English for any other). Translations into more languages are welcome — see [CONTRIBUTING](CONTRIBUTING.md#adding-a-language) · *the visual redesign planned with it has not started and moves to the road to v1.0*
+- [ ] **[v0.6](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/8)** – ChromeOS Flex and FydeOS disk images ([#77](https://github.com/hackinglabs-stack/install-os-in-usb/pull/77), from Windows in [#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)) and a wired network on other PCs for Linux drives made in VM mode ([#75](https://github.com/hackinglabs-stack/install-os-in-usb/pull/75)) · *already on main, to be released*
+- [ ] **[v0.7](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/9)** – Portable run: the system installed on the drive starts in a window on any PC, with a choice between saving and discarding the changes ([#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78))
 - [ ] **v1.0** – First stable release
 
 ## Using VM mode

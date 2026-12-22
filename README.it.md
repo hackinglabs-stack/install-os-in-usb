@@ -160,13 +160,71 @@ in cima la versione, il sistema e i requisiti della modalità scelta.
 L'installazione con pip descritta in [Installazione (sviluppo)](#installazione-sviluppo)
 resta, per chi sviluppa e per i sistemi senza un pacchetto.
 
-## Obiettivo
+## A cosa serve
+
+Install OS in USB prepara un **disco avviabile con un sistema operativo completo e
+installato**, Windows o Linux, partendo dal file ISO del sistema o dalla sua immagine
+disco. Non è una chiavetta "live": il sistema è installato davvero, con il tuo
+account, i tuoi programmi e i tuoi file, e ogni modifica resta.
+
+Il disco di destinazione può essere una chiavetta USB, un **disco o SSD esterno USB**
+(consigliato: SSD su USB 3.0 o superiore) oppure un **SSD SATA o M.2** collegato al PC
+con un adattatore USB.
+
+### Come si usa il disco preparato
+
+1. **Avvio da USB.** Colleghi il disco a un PC, lo riavvii e scegli l'avvio da USB nel
+   menu di avvio del firmware: il PC parte dal sistema installato sul disco e lavora
+   con il proprio hardware.
+2. **Disco da montare nel PC.** Prepari un SSD SATA o M.2 collegato con un adattatore
+   USB, poi lo monti dentro il PC e lo accendi: il PC trova il sistema operativo già
+   installato. Resta solo da completarlo con i driver della macchina e con i
+   programmi che servono.
+
+### In sviluppo: avvio portatile in una finestra
+
+Su un PC qualsiasi già acceso colleghi il disco USB e il sistema operativo installato
+sul disco si avvia in una finestra (QEMU), senza riavviare il PC. È il sistema
+installato, non una versione live: lavori e salvi i file come su un normale computer.
+Alla chiusura scegli se **salvare** dati e modifiche oppure **scartarli**: in quel
+caso il disco resta com'era prima della sessione, e il programma cancella anche i
+file temporanei e i registri che ha lasciato sul computer ospitante.
+
+Un limite da sapere fin d'ora: il programma può eliminare le proprie tracce, ma non
+può garantire che il computer ospitante non ne conservi altre (registri del sistema,
+file di paging, dati che un SSD conserva internamente dopo una cancellazione).
+Questa funzione non è ancora disponibile: il lavoro è seguito in
+[#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78).
+
+### Esempi d'uso
+
+- **Il tuo computer in tasca:** un disco esterno con il tuo sistema operativo, i tuoi
+  file e i tuoi programmi, avviabile ovunque.
+- **Centri di assistenza e tecnici informatici:** preparare un SSD con il sistema già
+  installato da montare nel PC del cliente, oppure avviare da USB un sistema noto e
+  funzionante per **verificare l'hardware** e capire se il guasto è nei componenti o
+  nel sistema installato.
+- **Diagnosi e riparazione** di sistemi operativi, **recupero dati** e **analisi di
+  rete**, con gli strumenti installati sul disco portatile e niente da installare sul
+  PC da esaminare.
+- **Analisi forense:** un ambiente di lavoro esterno al PC esaminato. Il disco
+  interno resta intatto solo se non viene montato in scrittura; Windows installato
+  dal programma lascia offline i dischi interni del PC su cui si avvia. Un'analisi
+  con valore legale richiede comunque procedure e blocchi di scrittura dedicati.
+- **Privacy e sicurezza:** un sistema tuo, separato da quello del computer che stai
+  usando.
+- **Provare un sistema** (una nuova versione di Windows, una distribuzione Linux,
+  ChromeOS Flex) senza toccare il disco interno del PC, o **ridare vita a un vecchio
+  PC**.
+
+### In breve
 
 1. Apri il programma.
-2. Scegli il file ISO (Windows 10/11, Ubuntu, Debian, altre distribuzioni).
-3. Scegli il disco USB di destinazione.
-4. Segui l'installazione in una finestra: scelta lingua, utente, password, ecc.
-5. Al termine, il disco USB è avviabile su qualsiasi PC (UEFI).
+2. Scegli il file ISO (Windows 10/11, Ubuntu, Debian, altre distribuzioni) o
+   l'immagine disco (ChromeOS Flex, FydeOS).
+3. Scegli il disco di destinazione.
+4. Segui l'installazione in una finestra: lingua, utente, password e così via.
+5. Al termine il disco si avvia su qualsiasi PC (UEFI).
 
 ## Anteprima
 
@@ -182,14 +240,25 @@ resta, per chi sviluppa e per i sistemi senza un pacchetto.
 
 ## Come funziona
 
-Tre modalità: una comune a tutti i sistemi e due offline che scrivono il disco
-direttamente:
+Quattro modalità: una comune a tutti i sistemi, due offline che scrivono il disco
+direttamente e una che scrive un'immagine disco già pronta:
 
 | Modalità | Sistemi supportati | Come |
 |---|---|---|
 | **VM** (motore generico) | Qualsiasi ISO | Avvia l'installer nativo dentro QEMU, con il disco USB passato come disco fisico. L'installazione avviene nella finestra del programma. |
 | **Offline Debian/Ubuntu** (veloce) | ISO live Debian/Ubuntu, da Linux | Estrae il sistema dalla ISO direttamente sul disco, configura utente, lingua e bootloader senza macchina virtuale. Scegli la modalità, compila i dati dell'account e il disco viene scritto direttamente. |
 | **Offline Windows** (veloce) | ISO di Windows 10/11, da Windows | Applica un'edizione dell'immagine con DISM, scrive i file di avvio con `bcdboot` e un file di risposte con il tuo account, così il primo avvio porta dritto al desktop. Non c'è l'installazione di Windows, quindi niente trucchi per TPM o Secure Boot. |
+| **Immagine disco** | ChromeOS Flex, FydeOS e altre immagini `.bin`/`.img`, da Linux | Scrive l'immagine sul disco così com'è, anche da `.zip`, `.xz` o `.gz`, poi rilegge il disco e verifica che i byte coincidano. |
+
+### Quale modalità scegliere
+
+| Vuoi… | Modalità |
+|---|---|
+| Installare Windows 10/11 e sei su Windows | **Offline Windows**: la più veloce, il primo avvio porta dritto al desktop |
+| Installare Windows partendo da Linux | **Macchina virtuale** |
+| Installare Debian o Ubuntu su un disco da usare su più PC | **Offline Debian/Ubuntu** (da Linux) |
+| Installare un'altra distribuzione Linux o un sistema qualsiasi | **Macchina virtuale** |
+| Preparare un disco con ChromeOS Flex o FydeOS | **Immagine disco** (da Linux) |
 
 ## Requisiti
 
@@ -241,6 +310,8 @@ tests/                 # test automatici
 - [x] **[v0.3](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/2)** – Modalità offline Windows 10/11 da Windows (DISM + bcdboot + unattend.xml), installazioni portabili e controllo dell'avvio in modalità VM, controlli di sicurezza sui dischi
 - [x] **[v0.4](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/3)** – Pacchetti: AppImage e `.deb` per Linux, installer e zip portabile per Windows
 - [x] **[v0.5](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/4)** – Internazionalizzazione dell'interfaccia: il programma parla la lingua del computer (inglese o italiano, inglese per tutte le altre). Le traduzioni in altre lingue sono benvenute: vedi [CONTRIBUTING](CONTRIBUTING.it.md#aggiungere-una-lingua) · *la revisione grafica prevista insieme non è iniziata e passa al percorso verso la v1.0*
+- [ ] **[v0.6](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/8)** – Immagini disco ChromeOS Flex e FydeOS ([#77](https://github.com/hackinglabs-stack/install-os-in-usb/pull/77), da Windows in [#76](https://github.com/hackinglabs-stack/install-os-in-usb/issues/76)) e rete via cavo sugli altri PC per i dischi Linux fatti in modalità VM ([#75](https://github.com/hackinglabs-stack/install-os-in-usb/pull/75)) · *già nel ramo principale, da rilasciare*
+- [ ] **[v0.7](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/9)** – Avvio portatile: il sistema installato sul disco si avvia in una finestra su qualsiasi PC, con la scelta tra salvare e scartare le modifiche ([#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78))
 - [ ] **v1.0** – Prima versione stabile
 
 ## Uso della modalità macchina virtuale
