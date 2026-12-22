@@ -184,19 +184,21 @@ poi si monta nel PC e funziona come qualsiasi disco interno.
    programmi che servono. Se il PC ha altri dischi, scegli questo nel menu di avvio o
    mettilo per primo nell'ordine di avvio del firmware.
 
-### In sviluppo: avvio portatile in una finestra
+### In fase di studio e sviluppo: avvio portatile in una finestra
 
-Su un PC qualsiasi già acceso colleghi il disco USB e il sistema operativo installato
-sul disco si avvia in una finestra (QEMU), senza riavviare il PC. È il sistema
-installato, non una versione live: lavori e salvi i file come su un normale computer.
-Alla chiusura scegli se **salvare** dati e modifiche oppure **scartarli**: in quel
-caso il disco resta com'era prima della sessione, e il programma cancella anche i
-file temporanei e i registri che ha lasciato sul computer ospitante.
+È in fase di studio e sviluppo un terzo modo d'uso: avviare il sistema operativo
+installato sulla periferica USB dentro una macchina virtuale, direttamente da un PC
+già acceso, senza riavviarlo. Colleghi il disco USB, il programma apre una finestra
+(QEMU) e lì parte il sistema installato sul disco: non una versione live, ma proprio
+quel sistema, in cui lavori e salvi i file come su un normale computer. Alla chiusura
+si potrà scegliere se **salvare** dati e modifiche oppure **scartarli**: in quel caso
+il disco resterà com'era prima della sessione, e il programma cancellerà anche i file
+temporanei e i registri che ha lasciato sul computer ospitante.
 
 Un limite da sapere fin d'ora: il programma può eliminare le proprie tracce, ma non
 può garantire che il computer ospitante non ne conservi altre (registri del sistema,
 file di paging, dati che un SSD conserva internamente dopo una cancellazione).
-Questa funzione non è ancora disponibile: il lavoro è seguito in
+Questa funzione non è ancora disponibile: lo studio e lo sviluppo sono seguiti in
 [#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78).
 
 ### Esempi d'uso

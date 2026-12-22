@@ -178,18 +178,21 @@ fitted in the PC and works like any internal disk.
    the software you need. If the PC has other disks, choose this one in the boot
    menu or put it first in the firmware's boot order.
 
-### In development: portable run in a window
+### Being studied and developed: portable run in a window
 
-On any PC that is already running, plug in the USB drive and the operating system
-installed on it starts in a window (QEMU), without restarting the PC. It is the
-installed system, not a live one: you work and save files as on any computer. When
-you close it, you choose to **save** your data and changes or to **discard** them:
-then the drive stays as it was before the session, and the program also deletes the
-temporary files and logs it left on the host computer.
+A third way of using the drive is being studied and developed: starting the
+operating system installed on the USB device inside a virtual machine, directly from
+a PC that is already running, without restarting it. Plug in the USB drive, the
+program opens a window (QEMU) and the system installed on the drive starts there:
+not a live version, but that very system, in which you work and save files as on
+any computer. When
+you close it, you will be able to **save** your data and changes or **discard**
+them: then the drive will stay as it was before the session, and the program will
+also delete the temporary files and logs it left on the host computer.
 
 One limit to know now: the program can remove its own traces, but it cannot promise
 that the host keeps no others (system logs, paging files, data an SSD keeps
-internally after a deletion). This feature is not available yet; the work is tracked
+internally after a deletion). This feature is not available yet; the study and the work are tracked
 in [#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78).
 
 ### Examples
