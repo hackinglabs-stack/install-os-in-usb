@@ -77,8 +77,14 @@ def test_the_size_is_read_from_the_geometry_and_a_short_answer_refused():
 class FakeKernel:
     """Volumes, their disks, and what was done to them."""
 
-    def __init__(self, volumes: dict[str, list[int]], busy: dict[str, int] | None = None):
+    def __init__(
+        self,
+        volumes: dict[str, list[int]],
+        busy: dict[str, int] | None = None,
+        no_dismount: tuple[str, ...] = (),
+    ):
         self.volumes = volumes
+        self.no_dismount = no_dismount
         # How many lock attempts fail before one succeeds; -1 for never.
         self.busy = dict(busy or {})
         self.calls: list[tuple[str, str]] = []
@@ -112,6 +118,8 @@ class FakeKernel:
         if name == "lock" and self.busy.get(volume, 0):
             self.busy[volume] -= 1
             raise PermissionError(13, "Access denied")
+        if name == "dismount" and volume in self.no_dismount:
+            raise OSError(50, "The request is not supported")
         return b""
 
 
@@ -153,6 +161,38 @@ def test_a_volume_in_use_stops_the_run_and_releases_the_others(monkeypatch):
     assert sorted(kernel.closed) == sorted([A.rstrip("\\"), B.rstrip("\\")])
 
 
+def test_a_cancel_stops_the_wait_for_a_busy_volume(monkeypatch):
+    kernel = FakeKernel({A: [2], B: [2]}, busy={B: -1})
+    kernel.install(monkeypatch)
+    with pytest.raises(windisk.Cancelled):
+        windisk.lock_volumes(2, lambda line: None, stop=lambda: True)
+    assert kernel.calls.count(("lock", B)) == 1
+    assert ("unlock", A) in kernel.calls
+    assert sorted(kernel.closed) == sorted([A.rstrip("\\"), B.rstrip("\\")])
+
+
+def test_a_volume_that_will_not_dismount_stays_locked_and_is_fine(monkeypatch):
+    kernel = FakeKernel({A: [2]}, no_dismount=(A,))
+    kernel.install(monkeypatch)
+    locks = windisk.lock_volumes(2, lambda line: None)
+    assert kernel.calls == [("lock", A), ("dismount", A)]
+    assert kernel.closed == []
+    locks.release()
+
+
+def test_volumes_windows_cannot_list_stop_the_run_before_anything(monkeypatch):
+    kernel = FakeKernel({A: [2]})
+    kernel.install(monkeypatch)
+
+    def broken():
+        raise OSError(21, "The device is not ready")
+
+    monkeypatch.setattr(windisk, "volume_names", broken)
+    with pytest.raises(BackendError, match="2"):
+        windisk.lock_volumes(2, lambda line: None)
+    assert kernel.calls == []
+
+
 def test_a_volume_that_also_spans_another_disk_is_never_touched(monkeypatch):
     kernel = FakeKernel({A: [2], B: [0, 2]})
     kernel.install(monkeypatch)
@@ -188,7 +228,9 @@ class FakeDrive:
 
 def test_a_drive_of_another_size_is_refused_with_the_volumes_released(monkeypatch):
     released: list[bool] = []
-    monkeypatch.setattr(windisk, "lock_volumes", lambda number, log: windisk.VolumeLocks([]))
+    monkeypatch.setattr(
+        windisk, "lock_volumes", lambda number, log, stop: windisk.VolumeLocks([])
+    )
     monkeypatch.setattr(windisk.VolumeLocks, "release", lambda self: released.append(True))
     opened: list[FakeDrive] = []
 
@@ -205,6 +247,27 @@ def test_a_drive_of_another_size_is_refused_with_the_volumes_released(monkeypatc
     with windisk.claim(3, 16_000_000_000, lambda line: None, 4096) as claimed:
         assert claimed is opened[1]
     assert opened[1].updated and opened[1].closed and released == [True, True]
+
+
+class NoMemoryKernel:
+    """kernel32 with no memory left for the buffer."""
+
+    def VirtualAlloc(self, *args):
+        return None
+
+    def VirtualFree(self, *args):
+        pytest.fail("nothing was allocated")
+
+
+def test_a_drive_whose_buffer_cannot_be_allocated_is_closed_again(monkeypatch):
+    closed: list[int] = []
+    monkeypatch.setattr(windisk, "_kernel32", NoMemoryKernel)
+    monkeypatch.setattr(windisk, "_open", lambda path, access, flags=0: 42)
+    monkeypatch.setattr(windisk, "_close", closed.append)
+    monkeypatch.setattr(windisk, "_error", lambda: OSError(8, "Not enough memory"))
+    with pytest.raises(OSError, match="memory"):
+        windisk.RawFile("drive", 512, 4096)
+    assert closed == [42]
 
 
 # ----------------------------------------------------------------------
@@ -263,15 +326,26 @@ def test_the_size_windows_gives_the_drive_is_the_one_get_disk_shows():
     listed = [listed] if isinstance(listed, dict) else listed
     if not listed:
         pytest.skip("Get-Disk lists no disk here")
+    compared = 0
     for entry in listed:
-        handle = windisk._open(rf"\\.\PhysicalDrive{entry['Number']}", 0)
+        if not int(entry.get("Size") or 0):
+            continue  # a card reader with no card in it
         try:
-            geometry = windisk._ioctl(
-                handle, windisk.IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, windisk._GEOMETRY_BUFFER
-            )
-        finally:
-            windisk._close(handle)
+            handle = windisk._open(rf"\\.\PhysicalDrive{entry['Number']}", 0)
+            try:
+                geometry = windisk._ioctl(
+                    handle, windisk.IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, windisk._GEOMETRY_BUFFER
+                )
+            finally:
+                windisk._close(handle)
+        except OSError as exc:
+            if exc.winerror in (21, 1112):  # not ready, no medium
+                continue
+            raise
         assert windisk.disk_size(geometry) == int(entry["Size"])
+        compared += 1
+    if not compared:
+        pytest.skip("no disk here answered with its geometry")
 
 
 @on_windows

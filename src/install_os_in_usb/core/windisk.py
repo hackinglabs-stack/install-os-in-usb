@@ -104,6 +104,10 @@ LOCK_DELAY_S = 0.5
 _INVALID_HANDLE = ctypes.c_void_p(-1).value
 
 
+class Cancelled(Exception):
+    """The user cancelled while the volumes were being locked: nothing was written."""
+
+
 # ----------------------------------------------------------------------
 # What the calls return, as pure functions
 # ----------------------------------------------------------------------
@@ -324,20 +328,36 @@ def volumes_on_disk(number: int) -> list[str]:
     return found
 
 
+def _never() -> bool:
+    return False
+
+
 def lock_volumes(
     number: int,
     log: Callable[[str], None],
     attempts: int = LOCK_ATTEMPTS,
     delay: float = LOCK_DELAY_S,
+    stop: Callable[[], bool] = _never,
 ) -> VolumeLocks:
     """Lock and dismount every volume of disk ``number``; keep them locked.
 
     Raises :class:`BackendError`, with every lock taken so far released,
-    when a volume cannot be opened or stays in use for ``attempts`` tries.
+    when the volumes cannot be listed, a volume cannot be opened, or one
+    stays in use for ``attempts`` tries; :class:`Cancelled` when ``stop()``
+    turns true while it waits.
     """
     locks = VolumeLocks([])
     try:
-        volumes = volumes_on_disk(number)
+        try:
+            volumes = volumes_on_disk(number)
+        except OSError as exc:
+            raise BackendError(
+                translate(
+                    "windisk",
+                    "Windows could not list the volumes of disk {number}: {error}. Nothing "
+                    "was written.",
+                ).format(number=number, error=exc)
+            ) from exc
         if not volumes:
             log(translate("windisk", "No volume of disk {number} is mounted.").format(
                 number=number
@@ -353,9 +373,12 @@ def lock_volumes(
                     )
                 ) from exc
             locks.locks.append(_Lock(volume, label, handle))
-            _lock(handle, label, attempts, delay)
-            # Dismounted while locked: the file system lets go cleanly.
-            _ioctl(handle, FSCTL_DISMOUNT_VOLUME)
+            _lock(handle, label, attempts, delay, stop)
+            # Dismounted while locked, the file system lets go cleanly.  The
+            # lock alone is what allows writing the volume's sectors, so a
+            # file system that does not dismount (ERROR_NOT_SUPPORTED) is fine.
+            with suppress(OSError):
+                _ioctl(handle, FSCTL_DISMOUNT_VOLUME)
             log(translate("windisk", "{volume} locked and dismounted.").format(volume=label))
     except BaseException:
         locks.release()
@@ -363,12 +386,16 @@ def lock_volumes(
     return locks
 
 
-def _lock(handle: int, label: str, attempts: int, delay: float) -> None:
+def _lock(
+    handle: int, label: str, attempts: int, delay: float, stop: Callable[[], bool]
+) -> None:
     for attempt in range(attempts):
         try:
             _ioctl(handle, FSCTL_LOCK_VOLUME)
             return
         except OSError:
+            if stop():
+                raise Cancelled from None
             if attempt < attempts - 1:
                 time.sleep(delay)
     raise BackendError(
@@ -397,7 +424,10 @@ class RawFile:
         self.path = path
         self.sector_size = sector
         self.buffer_size = buffer_size
-        self._handle: int | None = _open(
+        # Both exist before anything can fail, so close() always works.
+        self._handle: int | None = None
+        self._buffer: int | None = None
+        self._handle = _open(
             path,
             GENERIC_READ | GENERIC_WRITE,
             FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH,
@@ -409,7 +439,7 @@ class RawFile:
             error = _error()
             self.close()
             raise error
-        self._buffer: int | None = address
+        self._buffer = address
 
     @property
     def handle(self) -> int:
@@ -484,7 +514,7 @@ class PhysicalDrive(RawFile):
         super().__init__(path, sector, buffer_size - buffer_size % sector)
 
     def update_properties(self) -> None:
-        """Have Windows read the new partition table; never raises."""
+        """Have Windows read the partition table again; never raises."""
         with suppress(OSError):
             _ioctl(self.handle, IOCTL_DISK_UPDATE_PROPERTIES)
 
@@ -495,16 +525,18 @@ def claim(
     expected_size: int,
     log: Callable[[str], None],
     buffer_size: int,
+    stop: Callable[[], bool] = _never,
 ) -> Iterator[PhysicalDrive]:
     """Disk ``number``, its volumes locked and dismounted, open for writing.
 
     ``expected_size`` (0 for unknown) is the size the user confirmed: a disk
-    of another size is refused before anything is written.  On the way out
-    Windows is asked to read the new partition table while the volumes are
-    still locked, then the drive is closed and the locks released.
+    of another size is refused before anything is written.  ``stop`` ends
+    the wait for a busy volume (:class:`Cancelled`).  On the way out Windows
+    is asked to read the partition table while the volumes are still
+    locked, then the drive is closed and the locks released.
     """
     device = rf"\\.\PhysicalDrive{number}"
-    locks = lock_volumes(number, log)
+    locks = lock_volumes(number, log, stop=stop)
     try:
         try:
             drive = PhysicalDrive(number, buffer_size)
