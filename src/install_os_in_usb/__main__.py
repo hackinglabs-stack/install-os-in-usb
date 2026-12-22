@@ -13,16 +13,28 @@ Any other argument is passed to Qt unchanged (``-platform``, ``-style``, ...).
 
 import sys
 
-USAGE = """\
-Uso: install-os-in-usb [--version | --self-test | --help]
 
-Senza opzioni si apre la finestra del programma.
+def usage() -> str:
+    """The text of ``--help``, in the interface language.
 
-  --version    mostra la versione ed esce
-  --self-test  carica tutti i moduli e costruisce la finestra senza mostrarla;
-               esce con 0 se tutto funziona
-  --help       mostra questo messaggio
-"""
+    One message written out in the call, so that ``pyside6-lupdate`` finds it
+    and a translator sees the whole help at once.  The option names are the
+    same in every language.
+    """
+    from install_os_in_usb.core.i18n import translate
+
+    return translate(
+        "main",
+        """Usage: install-os-in-usb [--version | --self-test | --help]
+
+With no options the program's window opens.
+
+  --version    print the version and exit
+  --self-test  load every module and build the window without showing it;
+               exit with 0 when everything works
+  --help       print this message
+""",
+    )
 
 
 def _tolerant_stdout() -> None:
@@ -49,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     if options:
         _tolerant_stdout()
     if "--help" in options or "-h" in options:
-        print(USAGE, end="")
+        print(usage(), end="")
         return 0
     if "--version" in options:
         from install_os_in_usb import __version__

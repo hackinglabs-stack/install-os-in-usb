@@ -511,4 +511,4 @@ def test_the_answer_files_are_the_same_in_every_language():
         )
     assert files["it"] == files["en"]
     # The descriptions of the portability commands are written into the file.
-    assert "Niente ibernazione né avvio rapido" in files["en"][0]
+    assert "No hibernation and no Fast Startup" in files["en"][0]

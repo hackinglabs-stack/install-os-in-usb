@@ -13,6 +13,7 @@ import pytest
 
 from install_os_in_usb import __main__ as entry
 from install_os_in_usb import __version__, resources, selftest
+from install_os_in_usb.core import i18n
 
 # The Linux suite also runs where PySide6 is not installed (see CONTRIBUTING);
 # the tests that build Qt objects need it.
@@ -33,6 +34,36 @@ def test_help_names_every_option(capsys, flag):
     out = capsys.readouterr().out
     for option in ("--version", "--self-test", "--help"):
         assert option in out
+
+
+# The Italian help as it was before v0.5 moved it to the catalog (#63):
+# the translation must keep printing it word for word.
+ITALIAN_HELP = """\
+Uso: install-os-in-usb [--version | --self-test | --help]
+
+Senza opzioni si apre la finestra del programma.
+
+  --version    mostra la versione ed esce
+  --self-test  carica tutti i moduli e costruisce la finestra senza mostrarla;
+               esce con 0 se tutto funziona
+  --help       mostra questo messaggio
+"""
+
+
+def test_help_in_italian_is_unchanged(capsys, monkeypatch):
+    # main() installs the language itself, from the environment.
+    monkeypatch.setenv(i18n.LANGUAGE_VARIABLE, "it")
+    assert entry.main(["install-os-in-usb", "--help"]) == 0
+    assert capsys.readouterr().out == ITALIAN_HELP
+
+
+def test_help_in_english(capsys, monkeypatch):
+    monkeypatch.setenv(i18n.LANGUAGE_VARIABLE, "en")
+    assert entry.main(["install-os-in-usb", "--help"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Usage: install-os-in-usb [--version | --self-test | --help]\n")
+    assert "print the version and exit" in out
+    assert out.count("\n") == ITALIAN_HELP.count("\n")
 
 
 @needs_qt

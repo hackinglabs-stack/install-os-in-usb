@@ -47,22 +47,23 @@ SAN_POLICY_OFFLINE_INTERNAL = 4
 
 # Run during the specialize pass, as SYSTEM, before anyone has logged in.
 # The descriptions go into the answer file, not in front of the user, so they
-# stay out of the catalog: the file is the same whatever the program's language.
+# stay out of the catalog: the file is the same whatever the program's language,
+# and written in English like the rest of the repository.
 PORTABILITY_COMMANDS: tuple[tuple[str, str], ...] = (
     (
         r'reg add "HKLM\SYSTEM\CurrentControlSet\Control\BitLocker" '
         r"/v PreventDeviceEncryption /t REG_DWORD /d 1 /f",
-        "Niente cifratura automatica legata al TPM di questo PC",
+        "No automatic encryption tied to this PC's TPM",
     ),
     (
         r'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Power" '
         r"/v HibernateEnabledDefault /t REG_DWORD /d 0 /f",
-        "Niente ibernazione: il disco passa da un PC all'altro",
+        "No hibernation: the drive moves from one PC to another",
     ),
     (
         r'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Power" '
         r"/v HibernateEnabled /t REG_DWORD /d 0 /f",
-        "Niente ibernazione né avvio rapido",
+        "No hibernation and no Fast Startup",
     ),
 )
 

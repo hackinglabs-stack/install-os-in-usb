@@ -699,6 +699,29 @@ Vuoi interrompere e uscire?</translation>
     </message>
 </context>
 <context>
+    <name>main</name>
+    <message>
+        <source>Usage: install-os-in-usb [--version | --self-test | --help]
+
+With no options the program&apos;s window opens.
+
+  --version    print the version and exit
+  --self-test  load every module and build the window without showing it;
+               exit with 0 when everything works
+  --help       print this message
+</source>
+        <translation>Uso: install-os-in-usb [--version | --self-test | --help]
+
+Senza opzioni si apre la finestra del programma.
+
+  --version    mostra la versione ed esce
+  --self-test  carica tutti i moduli e costruisce la finestra senza mostrarla;
+               esce con 0 se tutto funziona
+  --help       mostra questo messaggio
+</translation>
+    </message>
+</context>
+<context>
     <name>numbers</name>
     <message>
         <source>.</source>

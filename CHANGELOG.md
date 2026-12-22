@@ -17,7 +17,7 @@ Planned work is tracked in the
   message — the window, its dialogs, VM mode, both offline modes, the drive checks,
   the self-test — is now written in English and goes through one function,
   `core.i18n.translate()`, with the Italian in a Qt Linguist catalog shipped inside
-  the package (`resources/translations/it.ts`, 322 messages), read without a compile
+  the package (`resources/translations/it.ts`, 325 messages), read without a compile
   step. A computer set to Italian gets Italian, exactly as before: every file was
   moved by running the old and new code side by side (from 777 combinations for VM
   mode to almost 66,000 for the window) with identical Italian output, and the
@@ -29,8 +29,9 @@ Planned work is tracked in the
   Qt's own buttons (Yes, No, Cancel) follow, from Qt's `qtbase` catalog, and so do
   numbers (`15,9 GB` / `15.9 GB`). Not translated on purpose: what is written into
   the installed system (answer files, `/etc` files, scripts). Adding a language
-  needs no code — see CONTRIBUTING, *Adding a language*. Still in Italian: the
-  `--help` text ([#63](https://github.com/hackinglabs-stack/install-os-in-usb/issues/63)).
+  needs no code — see CONTRIBUTING, *Adding a language*. The `--help` text is one
+  message too, printed in Italian word for word as before
+  ([#63](https://github.com/hackinglabs-stack/install-os-in-usb/issues/63)).
 - **The saved log's header speaks through the catalog**
   ([#67](https://github.com/hackinglabs-stack/install-os-in-usb/issues/67)). The
   header of the file saved with **Salva registro**, the one people attach to bug
@@ -72,6 +73,11 @@ Planned work is tracked in the
   had started a PC from a drive made by the program; one made in VM mode has
   (2026-12-15), and the banner now says so, while still asking for drives and data
   you can afford to lose.
+- **The descriptions in the Windows answer file are English.** The three
+  portability commands (no BitLocker tied to the TPM, no hibernation, no Fast
+  Startup) carry a description that Windows Setup only writes to its own logs;
+  they stay out of the catalog, so the file is the same in every language, and are
+  now written in the repository's language.
 - **Offline Linux: the scripts' own messages are English.** The four lines printed
   by the language and initramfs scripts inside the installed system only ever
   appear as the detail of a translated warning or error, next to the output of
