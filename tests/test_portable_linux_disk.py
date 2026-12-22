@@ -1,0 +1,133 @@
+"""Exercise file locking, descriptor handling and failures without QEMU."""
+
+import errno
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from install_os_in_usb.portable.linux_disk import LinuxDisk
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "linux" or not hasattr(os, "memfd_create"), reason="Linux file adapter"
+)
+TOOL = Path("/trusted/qemu-img")
+
+
+@pytest.fixture
+def base(tmp_path):
+    path = tmp_path / "città, sample.raw"
+    path.write_bytes(b"a" * 512)
+    return path
+
+
+@pytest.fixture
+def run(monkeypatch):
+    process = Mock()
+    monkeypatch.setattr(subprocess, "run", process)
+    return process
+
+
+def test_private_fds_and_lock_are_scoped_to_the_session(base, run):
+    with LinuxDisk(base, TOOL) as disk:
+        vm = disk.disk_args()
+        source, scratch, secret = disk.pass_fds
+        key = os.pread(secret, 64, 0)
+        assert len(key) == 64
+        assert os.fstat(scratch).st_nlink == 0
+        assert "backing.read-only=on" in vm[-1]
+        assert "encrypt.format=luks" in vm[-1]
+        assert key.decode() not in str(vm) + str(run.call_args)
+        assert str(base) not in str(vm)
+        with pytest.raises(BlockingIOError):
+            LinuxDisk(base, TOOL)
+    for fd in (source, scratch, secret):
+        with pytest.raises(OSError):
+            os.fstat(fd)
+    with pytest.raises(RuntimeError):
+        disk.stage()
+    with LinuxDisk(base, TOOL) as other:
+        assert os.pread(other.pass_fds[-1], 64, 0) != key
+    assert list(base.parent.iterdir()) == [base]
+
+
+def test_constructor_failure_releases_lock_without_plaintext_fallback(base, run):
+    run.side_effect = subprocess.CalledProcessError(1, ["create"])
+    with pytest.raises(subprocess.CalledProcessError):
+        LinuxDisk(base, TOOL)
+    assert run.call_count == 1
+    run.side_effect = None
+    with LinuxDisk(base, TOOL):
+        pass
+
+
+def test_reject_links_directories_and_incomplete_images(base, run):
+    link = base.with_name("link")
+    link.symlink_to(base)
+    invalid = base.with_name("short")
+    invalid.write_bytes(b"short")
+    for path in (base.parent, link, invalid, Path("relative.raw")):
+        with pytest.raises(ValueError):
+            LinuxDisk(path, TOOL)
+    run.assert_not_called()
+
+
+def test_replaced_base_is_rejected_before_conversion(base, run):
+    with LinuxDisk(base, TOOL) as disk:
+        base.rename(base.with_suffix(".old"))
+        base.write_bytes(b"b" * 512)
+        with pytest.raises(OSError) as exc:
+            disk.stage()
+        assert exc.value.errno == errno.ESTALE
+    assert run.call_count == 1
+    assert base.read_bytes() == b"b" * 512
+
+
+def test_full_device_does_not_create_partial_files(base, run, monkeypatch):
+    with LinuxDisk(base, TOOL) as disk:
+        monkeypatch.setattr(os, "statvfs", lambda _: SimpleNamespace(f_bavail=0, f_frsize=512))
+        with pytest.raises(OSError) as exc:
+            disk.stage()
+        assert exc.value.errno == errno.ENOSPC
+    assert run.call_count == 1
+    assert list(base.parent.iterdir()) == [base]
+
+
+@pytest.mark.parametrize("operation", ["convert", "compare"])
+def test_failed_staging_only_removes_our_own_candidate(base, run, operation):
+    neighbour = base.with_name(".pending-unrelated.raw")
+    neighbour.write_bytes(b"keep")
+
+    def fail(args, **kwargs):
+        if args[1] == operation:
+            raise subprocess.CalledProcessError(1, args)
+
+    with LinuxDisk(base, TOOL) as disk:
+        run.side_effect = fail
+        with pytest.raises(subprocess.CalledProcessError):
+            disk.stage()
+        assert set(base.parent.iterdir()) == {base, neighbour}
+        assert neighbour.read_bytes() == b"keep"
+        assert base.read_bytes() == b"a" * 512
+        run.side_effect = None
+        candidate = disk.stage()
+    assert candidate != base and candidate.stat().st_size == 512
+    assert [call.args[0][1] for call in run.call_args_list[-2:]] == ["convert", "compare"]
+
+
+def test_never_unlink_a_file_substituted_during_compare(base, run):
+    def replace(args, **kwargs):
+        if args[1] == "compare":
+            (target,) = base.parent.glob(".pending-*.raw")
+            target.unlink()
+            target.write_bytes(b"other")
+
+    run.side_effect = replace
+    with LinuxDisk(base, TOOL) as disk, pytest.raises(OSError) as exc:
+        disk.stage()
+    assert exc.value.errno == errno.ESTALE
+    assert next(base.parent.glob(".pending-*.raw")).read_bytes() == b"other"
