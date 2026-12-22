@@ -567,10 +567,11 @@ class ImageWriterBackend:
     def _stop(self, process: subprocess.Popen) -> None:
         """Make the script end without reading back, and wait until it has."""
         self.cancel()
-        if process.stdin is not None:
-            with suppress(OSError):
-                process.stdin.close()
-        with suppress(subprocess.TimeoutExpired):
+        # communicate() flushes and closes stdin itself, ignoring a broken
+        # pipe; on Python 3.11 and 3.12 it fails on a stdin already closed.
+        if process.stdin is not None and process.stdin.closed:
+            process.stdin = None
+        with suppress(subprocess.TimeoutExpired, OSError, ValueError):
             process.communicate(timeout=_READ_BACK_TIMEOUT_S)
 
     def _start(self, request: InstallRequest, progress: ProgressCallback) -> subprocess.Popen:
