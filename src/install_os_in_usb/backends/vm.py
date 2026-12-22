@@ -643,11 +643,12 @@ class VmBackend:
             10, translate("vm", "Preparing the drive {device}…").format(device=request.disk_device)
         )
         disks.ensure_unchanged(request.disk_device, request.expected_disk)
-        # Remembered before the call: on Windows release_disk() can take the
-        # disk offline and then fail, and a disk left offline must still be
-        # given back.  Giving back a disk that was never taken is harmless.
-        # A drive Windows will not take offline (a USB stick) has its volumes
-        # locked instead, until the drive is given back after QEMU exits.
+        # Remembered before the call: giving back a drive after any failed
+        # release is harmless, and brings back a disk that did go offline
+        # (rare: a Set-Disk that timed out after taking it offline, then
+        # volumes that could not be locked).  A drive Windows will not take
+        # offline (a USB stick) has its volumes locked instead, until the
+        # drive is given back after QEMU exits.
         self._released_device = request.disk_device
         for line in unmount.release_disk(request.disk_device, stop=lambda: self._cancelled):
             progress(None, line)
@@ -695,6 +696,11 @@ class VmBackend:
         finally:
             # Given back as soon as QEMU lets go of it, before anything else
             # looks at the drive; run() would otherwise do it at the very end.
+            # Never under a QEMU still writing it: if reading its output
+            # failed, QEMU is stopped first.  A stick's locked volumes, given
+            # back under it, could be mounted while the guest writes them.
+            if self._process.poll() is None:
+                self._stop_process(self._process)
             self._restore_disk(progress)
 
         if self._cancelled:
@@ -847,6 +853,9 @@ class VmBackend:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                # A byte the code page lacks must not end the reading of the
+                # output while QEMU goes on writing the drive.
+                errors="replace",
                 # Only the console window is suppressed: the display is a
                 # window of QEMU's own and opens as before.  Through the
                 # unelevated RunAs wrapper it hides PowerShell, not QEMU's

@@ -155,8 +155,8 @@ Esplora file — cosa che somiglia in tutto a un disco distrutto dal programma:
 `restore_disk()` lo rimette online in un blocco `finally`, sia che l'installazione
 sia riuscita, fallita o stata annullata.
 
-Windows si rifiuta di mettere offline i supporti rimovibili, e quasi tutte le
-chiavette USB si presentano come tali ([#82](https://github.com/hackinglabs-stack/install-os-in-usb/issues/82)).
+Windows si rifiuta di mettere offline i supporti rimovibili, e la maggior parte delle
+chiavette USB si presenta come tale ([#82](https://github.com/hackinglabs-stack/install-os-in-usb/issues/82)).
 `release_disk()` prima lo chiede al disco, tramite `core/windisk.py`; per una
 chiavetta non chiama affatto `Set-Disk`, e blocca e smonta invece ogni volume del
 disco, come fa la modalità immagine disco. I blocchi restano al programma mentre
@@ -167,10 +167,15 @@ blocco. Per ogni altro disco il programma esegue `Set-Disk` con `-ErrorAction St
 su ogni chiamata, così un rifiuto esce con un codice diverso da zero (prima
 `powershell -Command` riportava solo l'ultima istruzione, e un offline rifiutato
 finiva nel registro come riuscito), e considera il disco offline solo se Windows
-poi lo elenca così; altrimenti i volumi vengono bloccati come per una chiavetta. La
-restituzione sblocca i volumi dopo aver chiesto a Windows di rileggere la nuova
-tabella delle partizioni, mentre i vecchi volumi sono ancora bloccati, e rimette
-online il disco solo se è offline. Nuovi volumi trovati sul disco a quel punto
+poi lo elenca così, o se non si riesce a chiederlo a Windows; se Windows lo elenca
+online, i volumi vengono bloccati come per una chiavetta. Un disco con i volumi
+bloccati non deve conservare l'attributo di sola lettura di Windows, attraverso il
+quale QEMU non potrebbe scrivere: viene tolto, e se resta l'esecuzione si ferma
+prima di scrivere qualsiasi cosa. La restituzione, sempre dopo l'uscita di QEMU
+(che viene fermato prima se la lettura del suo output non è riuscita), sblocca i
+volumi dopo aver chiesto a Windows di rileggere la nuova tabella delle partizioni,
+mentre i vecchi volumi sono ancora bloccati, e rimette online il disco solo se è
+offline, o se non si riesce a chiederlo a Windows e i volumi non erano bloccati. Nuovi volumi trovati sul disco a quel punto
 vogliono dire che Windows ha riletto la tabella mentre la macchina virtuale la
 scriveva (lo fa un reset USB di un supporto rimovibile), e il registro lo segnala. Su Linux non c'è nulla da annullare: le
 partizioni smontate sono lo stato previsto. `restore_disk()` segnala gli errori

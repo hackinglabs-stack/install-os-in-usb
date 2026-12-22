@@ -218,8 +218,9 @@ def _take_offline(number: int) -> str | None:
     """Take disk ``number`` offline: ``None`` when it is, else why it is not.
 
     Read-only is cleared first, while the disk is online: Windows sets most
-    attributes of an online disk only.  Whatever ``Set-Disk`` says, the disk
-    counts as offline only when Windows lists it so afterwards.
+    attributes of an online disk only.  ``Set-Disk`` succeeding is not
+    enough: the disk counts as offline when Windows lists it so afterwards,
+    or when Windows cannot be asked.
     """
     try:
         result = _set_disk(number, "-IsReadOnly $false", "-IsOffline $true")
@@ -260,11 +261,43 @@ def _release_windows(device: str, stop: Callable[[], bool]) -> list[str]:
     return _lock_instead(number, reason, stop)
 
 
+def _read_only_now(number: int) -> bool:
+    """Whether disk ``number`` has the read-only attribute; ``False`` when Windows cannot say."""
+    try:
+        return windisk.is_read_only(number)
+    except OSError:
+        return False
+
+
+def _make_writable(number: int) -> None:
+    """Clear the read-only attribute of a disk that stays online; refuse when it stays.
+
+    An offline disk loses it in the same script that takes it offline.  A
+    stick never goes there, and QEMU would fail every write to a read-only
+    disk, which the installer inside shows as disk errors with no reason.
+    """
+    if not _read_only_now(number):
+        return
+    try:
+        detail = _detail(_set_disk(number, "-IsReadOnly $false"))
+    except (OSError, subprocess.SubprocessError) as exc:
+        detail = str(exc)
+    if _read_only_now(number):
+        raise BackendError(
+            translate(
+                "unmount",
+                "Disk {number} is read-only, and Windows did not make it writable: the "
+                "virtual machine could not write it. Nothing was written. {detail}",
+            ).format(number=number, detail=detail).strip()
+        )
+
+
 def _lock_instead(number: int, reason: str, stop: Callable[[], bool]) -> list[str]:
     """Lock every volume of disk ``number`` and keep the locks until restore_disk()."""
     previous = _held.pop(number, None)
     if previous is not None:
         previous.release()
+    _make_writable(number)
     messages = [reason]
     try:
         _held[number] = windisk.lock_volumes(number, messages.append, stop=stop)
@@ -297,7 +330,8 @@ def restore_disk(device: str) -> list[str]:
     if locks is not None:
         messages += _unlock(number, locks)
     # A disk Windows cannot be asked about is brought online as before,
-    # unless it was only its volumes that were locked.
+    # unless it was only its volumes that were locked: Set-Disk on a stick
+    # would only fail.
     if _offline_now(number, default=locks is None):
         messages += _bring_online(number)
     return messages

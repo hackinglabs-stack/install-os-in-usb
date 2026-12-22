@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 from install_os_in_usb.backends.base import BackendError
-from install_os_in_usb.core import i18n, unmount, windisk
+from install_os_in_usb.core import i18n, proc, unmount, windisk
 
 LSBLK_TREE = {
     "blockdevices": [
@@ -41,6 +41,7 @@ def windows_knows_nothing(monkeypatch):
 
     monkeypatch.setattr(windisk, "is_removable", unknown)
     monkeypatch.setattr(windisk, "is_offline", unknown)
+    monkeypatch.setattr(windisk, "is_read_only", unknown)
     monkeypatch.setattr(windisk, "lock_volumes", never)
     monkeypatch.setattr(windisk, "volumes_on_disk", never)
     monkeypatch.setattr(windisk, "refresh_layout", never)
@@ -218,11 +219,17 @@ class FakeWindows:
     ):
         self.offline = False
         self.stuck_offline = False
+        self.read_only = False
+        self.stuck_read_only = False
+        # What subprocess.run raises instead of running PowerShell.
+        self.error: BaseException | None = None
         self.removable = removable
         self.refuse = refuse
         self.stays_online = stays_online
         self.busy = busy
         self.volumes = [E, F]
+        # The volumes Windows lists once it has read the guest's table.
+        self.after_refresh = [NEW]
         self.scripts: list[str] = []
         self.events: list[str] = []
         self.stop = None
@@ -230,22 +237,45 @@ class FakeWindows:
         monkeypatch.setattr(unmount.subprocess, "run", self.run)
         monkeypatch.setattr(windisk, "is_removable", lambda number: self.removable)
         monkeypatch.setattr(windisk, "is_offline", lambda number: self.offline)
+        monkeypatch.setattr(windisk, "is_read_only", lambda number: self.read_only)
         monkeypatch.setattr(windisk, "lock_volumes", self.lock_volumes)
         monkeypatch.setattr(windisk, "volumes_on_disk", lambda number: list(self.volumes))
-        monkeypatch.setattr(
-            windisk, "refresh_layout", lambda number: self.events.append(f"refresh {number}")
-        )
+        monkeypatch.setattr(windisk, "refresh_layout", self.refresh_layout)
 
     def run(self, cmd, **kwargs):
+        """PowerShell's exit status, as it really comes out.
+
+        A Set-Disk with -ErrorAction Stop ends the script with 1; without it
+        the script goes on, and only the last statement decides the status.
+        """
+        if self.error is not None:
+            raise self.error
         script = cmd[-1]
         self.scripts.append(script)
-        if "-IsOffline $true" in script:
+        status = True
+        for step in script.split("Set-Disk")[1:]:
+            status = self.apply(step)
+            if not status and "-ErrorAction Stop" in step:
+                break
+        code = 0 if status else 1
+        return subprocess.CompletedProcess(
+            cmd, code, stdout="", stderr=self.refuse if code else ""
+        )
+
+    def apply(self, step: str) -> bool:
+        if "-IsOffline $true" in step:
             if self.refuse:
-                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=self.refuse)
+                return False
             self.offline = not self.stays_online
-        if "-IsOffline $false" in script:
+        elif "-IsOffline $false" in step:
             self.offline = self.stuck_offline
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        elif "-IsReadOnly $false" in step:
+            self.read_only = self.stuck_read_only
+        return True
+
+    def refresh_layout(self, number):
+        self.events.append(f"refresh {number}")
+        self.volumes = list(self.after_refresh)
 
     def lock_volumes(self, number, log, stop):
         self.stop = stop
@@ -282,7 +312,8 @@ def test_a_removable_stick_is_never_called_offline_its_volumes_are_locked(monkey
 
 
 def test_a_refused_offline_is_no_longer_reported_as_done(monkeypatch):
-    # The bug of #82: the refusal was hidden by the Set-Disk after it.
+    # The bug of #82: the refusal was hidden by the Set-Disk after it.  The
+    # stand-in exits as PowerShell does, so the old script would pass here.
     windows = FakeWindows(monkeypatch, refuse=REFUSED)
     messages = unmount.release_disk(DRIVE)
     assert "Disco 4 messo offline." not in messages
@@ -343,18 +374,25 @@ def test_volumes_that_cannot_be_locked_stop_the_run_with_both_reasons(monkeypatc
     assert windows.scripts == []
 
 
-def test_a_cancel_while_waiting_for_a_volume_holds_nothing(monkeypatch):
+def test_the_callers_cancel_reaches_the_wait_for_a_volume(monkeypatch):
     windows = FakeWindows(monkeypatch, removable=True)
+    cancel = [False]
+    unmount.release_disk(DRIVE, stop=lambda: cancel[0])
+    # Its own flag, not a constant: a volume busy for a moment is waited for.
+    assert windows.stop() is False
+    cancel[0] = True
+    assert windows.stop() is True
+
+
+def test_a_cancel_while_waiting_for_a_volume_holds_nothing(monkeypatch):
+    FakeWindows(monkeypatch, removable=True)
 
     def cancelled(number, log, stop):
-        windows.stop = stop
         raise windisk.Cancelled
 
     monkeypatch.setattr(windisk, "lock_volumes", cancelled)
-    cancel = [True]
-    messages = unmount.release_disk(DRIVE, stop=lambda: cancel[0])
+    messages = unmount.release_disk(DRIVE, stop=lambda: True)
     assert len(messages) == 1 and "rimovibile" in messages[0]
-    assert windows.stop() is True  # the caller's own flag reaches the wait
     assert unmount._held == {}
 
 
@@ -367,6 +405,69 @@ def test_new_volumes_found_during_the_run_are_reported(monkeypatch):
     assert messages[0].startswith("Attenzione: mentre la macchina virtuale scriveva il disco 4")
     assert messages[1] == "I volumi del disco 4 sono sbloccati."
     assert windows.events[-2:] == ["refresh 4", "release"]
+
+
+def test_the_guests_table_read_at_the_end_is_no_warning(monkeypatch):
+    # refresh_layout() makes Windows list the guest's volumes: looked for
+    # after it, they would be found after every installation.
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+    assert unmount.restore_disk(DRIVE) == ["I volumi del disco 4 sono sbloccati."]
+    assert windows.volumes == [NEW]
+
+
+def test_volumes_windows_cannot_list_at_the_end_still_get_unlocked(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+
+    def spanned(number):
+        raise BackendError("Il volume E: è sul disco 4 e anche su un altro disco")
+
+    monkeypatch.setattr(windisk, "volumes_on_disk", spanned)
+    assert unmount.restore_disk(DRIVE) == ["I volumi del disco 4 sono sbloccati."]
+    assert windows.events == ["lock 4", "refresh 4", "release"]
+
+
+def test_a_set_disk_that_times_out_falls_back_to_the_locks(monkeypatch):
+    windows = FakeWindows(monkeypatch)
+    windows.error = subprocess.TimeoutExpired(["powershell"], 30)
+    messages = unmount.release_disk(DRIVE)
+    assert messages[0].startswith("Windows non ha messo offline il disco 4")
+    assert "30 seconds" in messages[0]
+    assert windows.events == ["lock 4"]
+
+
+def test_a_second_release_lets_go_of_the_first_locks(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+    unmount.release_disk(DRIVE)
+    assert windows.events == ["lock 4", "release", "lock 4"]
+
+
+def test_a_read_only_stick_is_made_writable_before_its_volumes_are_locked(monkeypatch):
+    # The old script cleared read-only on a stick by chance; QEMU cannot write
+    # a read-only disk, and the guest would only show disk errors.
+    windows = FakeWindows(monkeypatch, removable=True)
+    windows.read_only = True
+    unmount.release_disk(DRIVE)
+    assert not windows.read_only
+    assert len(windows.scripts) == 1
+    assert "-IsReadOnly $false" in windows.scripts[0]
+    assert "-IsOffline" not in windows.scripts[0]
+    assert windows.events == ["lock 4"]
+
+
+def test_a_stick_that_stays_read_only_is_refused_before_anything(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True, refuse="Not Supported")
+    windows.read_only = windows.stuck_read_only = True
+    with pytest.raises(BackendError) as raised:
+        unmount.release_disk(DRIVE)
+    assert str(raised.value) == (
+        "Il disco 4 è in sola lettura, e Windows non l'ha reso scrivibile: la macchina "
+        "virtuale non potrebbe scriverlo. Non è stato scritto nulla."
+    )
+    assert windows.events == []
+    assert unmount._held == {}
 
 
 def test_a_blank_stick_still_gets_its_new_table_read(monkeypatch):
@@ -410,11 +511,13 @@ def test_the_script_fails_whichever_set_disk_refuses(refused):
         f"if ('{refused}' -and $PSBoundParameters.ContainsKey('{refused[1:]}')) "
         "{ Write-Error 'proprietà rifiutata' } }; "
     )
+    # Started as _set_disk() starts it: with no console of its own, PowerShell
+    # writes in the OEM code page unless the script says otherwise.
     result = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command",
          stand_in + unmount.set_disk_script(3, "-IsReadOnly $false", "-IsOffline $true")],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
-        check=False, timeout=60,
+        check=False, timeout=60, creationflags=proc.no_window_flags(),
     )
     if not refused:
         assert result.returncode == 0, result.stderr

@@ -272,11 +272,13 @@ class FakeProcess:
         self._returncode = returncode
         self.terminated = False
         self.killed = False
+        self.exited = False
 
     def poll(self):
-        return None if not self.terminated else self._returncode
+        return self._returncode if self.terminated or self.exited else None
 
     def wait(self, timeout=None):
+        self.exited = True
         return self._returncode
 
     def terminate(self):
@@ -622,10 +624,58 @@ def test_a_normal_run_gives_the_disk_back_exactly_once(patched_vm, monkeypatch, 
     assert restored == ["/dev/sdz"]
 
 
+def test_the_drive_stays_held_for_qemus_whole_run(patched_vm, monkeypatch, fake_iso):
+    # A stick's volumes stay locked until QEMU has exited (#82): unlocked any
+    # earlier, Windows could mount them under the guest's writes.
+    order: list[str] = []
+    monkeypatch.setattr(
+        vm.unmount, "release_disk", lambda device, stop: order.append("release") or []
+    )
+    monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: order.append("restore") or [])
+
+    class Qemu(FakeProcess):
+        def wait(self, timeout=None):
+            order.append("qemu exited")
+            return super().wait(timeout)
+
+    def launch(elevated):
+        order.append("qemu started")
+        return Qemu(["Booting from DVD/CD..."])
+
+    monkeypatch.setattr(vm.VmBackend, "_launch_qemu", staticmethod(launch))
+    patched_vm.run(make_request(fake_iso), lambda p, m: None)
+    assert order == ["release", "qemu started", "qemu exited", "restore"]
+
+
+def test_qemu_is_stopped_before_the_drive_is_given_back_if_its_output_breaks(
+    patched_vm, monkeypatch, fake_iso
+):
+    order: list[str] = []
+    monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: order.append("restore") or [])
+
+    class Qemu(FakeProcess):
+        def __init__(self):
+            super().__init__()
+            self.stdout = self.output()
+
+        @staticmethod
+        def output():
+            yield "Booting from DVD/CD..."
+            raise UnicodeDecodeError("cp1252", b"\x9d", 0, 1, "character maps to <undefined>")
+
+        def terminate(self):
+            order.append("qemu stopped")
+            super().terminate()
+
+    monkeypatch.setattr(vm.VmBackend, "_launch_qemu", staticmethod(lambda elevated: Qemu()))
+    with pytest.raises(UnicodeDecodeError):
+        patched_vm.run(make_request(fake_iso), lambda p, m: None)
+    assert order == ["qemu stopped", "restore"]
+
+
 def test_a_half_failed_release_is_still_given_back(patched_vm, monkeypatch, fake_iso):
-    # On Windows release_disk() can take the disk offline and still fail (a
-    # Windows that then lists it online, volumes that cannot be locked): a
-    # disk already offline must come back.
+    # Giving back a drive after any failed release is harmless, and brings
+    # back a disk that did go offline before the release failed.
     restored: list[str] = []
     monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: restored.append(device) or [])
 

@@ -87,11 +87,18 @@ def test_removable_media_is_read_from_the_device_descriptor():
         windisk.removable_media(descriptor(1)[:10])
 
 
-@pytest.mark.parametrize(("attributes", "offline"), [(0, False), (1, True), (2, False), (3, True)])
-def test_offline_is_read_from_the_disk_attributes(attributes, offline):
-    assert windisk.attributes_offline(struct.pack("<IIQ", 16, 0, attributes)) is offline
+@pytest.mark.parametrize(
+    ("attributes", "offline", "read_only"),
+    [(0, False, False), (1, True, False), (2, False, True), (3, True, True)],
+)
+def test_offline_and_read_only_are_read_from_the_disk_attributes(attributes, offline, read_only):
+    reply = struct.pack("<IIQ", 16, 0, attributes)
+    assert windisk.attributes_offline(reply) is offline
+    assert windisk.attributes_read_only(reply) is read_only
     with pytest.raises(OSError):
-        windisk.attributes_offline(struct.pack("<IIQ", 16, 0, attributes)[:12])
+        windisk.attributes_offline(reply[:12])
+    with pytest.raises(OSError):
+        windisk.attributes_read_only(reply[:12])
 
 
 class QueryKernel:
@@ -112,6 +119,8 @@ class QueryKernel:
 
     def ioctl(self, handle, code, out_size=0, data=b""):
         self.asked.append((code, data))
+        if isinstance(self.answer, OSError):
+            raise self.answer
         return self.answer
 
     def close(self, handle):
@@ -127,9 +136,20 @@ def test_the_questions_open_the_drive_with_no_access_right(monkeypatch):
     assert code == windisk.IOCTL_STORAGE_QUERY_PROPERTY
     # StorageDeviceProperty, PropertyStandardQuery.
     assert query == bytes(12)
-    kernel.answer = struct.pack("<IIQ", 16, 0, 1)
+    kernel.answer = struct.pack("<IIQ", 16, 0, 3)
     assert windisk.is_offline(5) is True
-    assert kernel.asked[1] == (windisk.IOCTL_DISK_GET_DISK_ATTRIBUTES, b"")
+    assert windisk.is_read_only(5) is True
+    assert kernel.asked[1:] == [(windisk.IOCTL_DISK_GET_DISK_ATTRIBUTES, b"")] * 2
+    assert kernel.opened == [(r"\\.\PhysicalDrive5", 0)] * 3
+    assert kernel.closed == 3
+
+
+def test_a_question_windows_refuses_still_closes_the_drive(monkeypatch):
+    kernel = QueryKernel(monkeypatch, OSError(1, "Incorrect function"))
+    with pytest.raises(OSError):
+        windisk.is_removable(5)
+    with pytest.raises(OSError):
+        windisk.is_offline(5)
     assert kernel.closed == 2
 
 
@@ -142,7 +162,12 @@ def test_refreshing_the_layout_never_raises(monkeypatch):
     kernel = QueryKernel(monkeypatch, b"")
     windisk.refresh_layout(5)
     assert kernel.asked == [(windisk.IOCTL_DISK_UPDATE_PROPERTIES, b"")]
+    # Read access only: QEMU has gone, and nothing is written.
+    assert kernel.opened == [(r"\\.\PhysicalDrive5", windisk.GENERIC_READ)]
     assert kernel.closed == 1
+    kernel.answer = OSError(1, "Incorrect function")
+    windisk.refresh_layout(5)
+    assert kernel.closed == 2
 
 
 # ----------------------------------------------------------------------
@@ -450,21 +475,42 @@ def test_the_size_windows_gives_the_drive_is_the_one_get_disk_shows():
 
 
 @on_windows
-def test_every_disk_here_says_whether_it_is_removable_and_offline():
-    """The two questions, asked of the real disks: no access right, no change."""
+def test_the_disks_here_answer_as_get_disk_shows_them():
+    """The questions, asked of the real disks: no access right, no change.
+
+    Offline and read-only must be what Get-Disk shows, and the disk Windows
+    runs from is not removable media.
+    """
+    import json
+    import subprocess
+
+    out = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "Get-Disk | Select-Object Number, IsOffline, IsReadOnly | ConvertTo-Json -Compress"],
+        capture_output=True, text=True, check=False, timeout=60,
+    ).stdout.strip()
+    listed = json.loads(out) if out else []
+    listed = [listed] if isinstance(listed, dict) else listed
     asked = 0
-    for number in range(16):
+    for entry in listed:
+        number = entry["Number"]
         try:
-            removable = windisk.is_removable(number)
             offline = windisk.is_offline(number)
+            read_only = windisk.is_read_only(number)
+            windisk.is_removable(number)
         except OSError as exc:
-            if exc.winerror in (2, 21, 1112):  # no such disk, not ready, no medium
+            if exc.winerror in (21, 1112):  # not ready, no medium
                 continue
             raise
-        assert isinstance(removable, bool) and isinstance(offline, bool)
+        assert offline is bool(entry["IsOffline"])
+        assert read_only is bool(entry["IsReadOnly"])
         asked += 1
     if not asked:
         pytest.skip("no disk here answered")
+    system = os.environ.get("SYSTEMDRIVE", "C:")
+    volume = {windisk.volume_label(name): name for name in windisk.volume_names()}[system]
+    for number in windisk.volume_disks(volume):
+        assert windisk.is_removable(number) is False
 
 
 @on_windows

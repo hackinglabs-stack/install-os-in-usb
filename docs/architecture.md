@@ -164,10 +164,14 @@ volume's state, not which process holds the lock. For any other disk the program
 runs `Set-Disk` with `-ErrorAction Stop` on each call, so a refusal exits non-zero
 (before, `powershell -Command` reported only its last statement, and a refused
 offline was logged as done), and counts the disk as offline only when Windows then
-lists it so; if it does not, the volumes are locked as for a stick. Giving the
-drive back unlocks the volumes after asking Windows to read the new partition
-table, while the old volumes are still locked, and brings the disk online only if
-it is offline. New volumes found on the disk at that point mean Windows read the
+lists it so, or cannot be asked; if Windows lists it online, the volumes are locked
+as for a stick. A disk whose volumes are locked must not keep Windows's read-only
+attribute, which QEMU could not write through: it is cleared, and the run stops
+before anything is written if it stays. Giving the drive back, always after QEMU
+has exited (QEMU is stopped first if reading its output failed), unlocks the volumes
+after asking Windows to read the new partition table, while the old volumes are
+still locked, and brings the disk online only if it is offline, or if Windows
+cannot be asked and the volumes were not locked. New volumes found on the disk at that point mean Windows read the
 table while the virtual machine was writing it (a USB reset of removable media
 does that), and the log warns about it. On Linux there is nothing to undo: unmounted partitions are the
 expected end state. `restore_disk()` reports problems rather than raising them,

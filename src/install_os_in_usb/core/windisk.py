@@ -114,11 +114,11 @@ _SECTOR_RANGE = (512, 64 * 1024)
 _DEVICE_PROPERTY_QUERY = struct.pack("<II4x", 0, 0)
 _REMOVABLE_MEDIA_OFFSET = 10
 _DESCRIPTOR_BUFFER = 1024
-# GET_DISK_ATTRIBUTES: Version (4), Reserved1 (4), then the Attributes
-# (8), where DISK_ATTRIBUTE_OFFLINE is bit 0.
+# GET_DISK_ATTRIBUTES: Version (4), Reserved1 (4), then the Attributes (8).
 _ATTRIBUTES_OFFSET = 8
 _ATTRIBUTES_BUFFER = 16
 DISK_ATTRIBUTE_OFFLINE = 0x1
+DISK_ATTRIBUTE_READ_ONLY = 0x2
 # A volume list name is \\?\Volume{GUID}\ (49 characters).
 _NAME_BUFFER = 1024
 
@@ -181,12 +181,20 @@ def removable_media(descriptor: bytes) -> bool:
     return descriptor[_REMOVABLE_MEDIA_OFFSET] != 0
 
 
-def attributes_offline(attributes: bytes) -> bool:
-    """Whether a ``GET_DISK_ATTRIBUTES`` has ``DISK_ATTRIBUTE_OFFLINE`` set."""
+def _attribute_bits(attributes: bytes) -> int:
     if len(attributes) < _ATTRIBUTES_OFFSET + 8:
         raise OSError("the drive did not report its attributes")
-    (value,) = struct.unpack_from("<Q", attributes, _ATTRIBUTES_OFFSET)
-    return bool(value & DISK_ATTRIBUTE_OFFLINE)
+    return struct.unpack_from("<Q", attributes, _ATTRIBUTES_OFFSET)[0]
+
+
+def attributes_offline(attributes: bytes) -> bool:
+    """Whether a ``GET_DISK_ATTRIBUTES`` has ``DISK_ATTRIBUTE_OFFLINE`` set."""
+    return bool(_attribute_bits(attributes) & DISK_ATTRIBUTE_OFFLINE)
+
+
+def attributes_read_only(attributes: bytes) -> bool:
+    """Whether a ``GET_DISK_ATTRIBUTES`` has ``DISK_ATTRIBUTE_READ_ONLY`` set."""
+    return bool(_attribute_bits(attributes) & DISK_ATTRIBUTE_READ_ONLY)
 
 
 # ----------------------------------------------------------------------
@@ -196,6 +204,9 @@ def attributes_offline(attributes: bytes) -> bool:
 def _kernel32():  # pragma: no cover - exercised on Windows only
     from ctypes import wintypes as w
 
+    if not hasattr(ctypes, "WinDLL"):
+        # Elsewhere every call fails the way a call Windows refuses does.
+        raise OSError("kernel32 exists on Windows only")
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.CreateFileW.argtypes = [
         w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE,
@@ -301,6 +312,17 @@ def is_removable(number: int) -> bool:
 def is_offline(number: int) -> bool:
     """Whether disk ``number`` is offline now; ``OSError`` when Windows cannot say."""
     return attributes_offline(_ask(number, IOCTL_DISK_GET_DISK_ATTRIBUTES, _ATTRIBUTES_BUFFER))
+
+
+def is_read_only(number: int) -> bool:
+    """Whether disk ``number`` has Windows's read-only attribute set now.
+
+    The attribute ``Set-Disk -IsReadOnly`` sets and clears, not a switch on
+    the stick.  ``OSError`` when Windows cannot say.
+    """
+    return attributes_read_only(
+        _ask(number, IOCTL_DISK_GET_DISK_ATTRIBUTES, _ATTRIBUTES_BUFFER)
+    )
 
 
 def refresh_layout(number: int) -> None:

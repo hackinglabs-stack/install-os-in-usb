@@ -1172,8 +1172,12 @@ Senza opzioni si apre la finestra del programma.
         <translation>Windows non ha messo offline il disco {number}, quindi i suoi volumi vengono invece bloccati e smontati. {detail}</translation>
     </message>
     <message>
+        <source>Disk {number} is read-only, and Windows did not make it writable: the virtual machine could not write it. Nothing was written. {detail}</source>
+        <translation>Il disco {number} è in sola lettura, e Windows non l&apos;ha reso scrivibile: la macchina virtuale non potrebbe scriverlo. Non è stato scritto nulla. {detail}</translation>
+    </message>
+    <message>
         <source>Warning: while the virtual machine was writing disk {number}, Windows found its new partitions and may have mounted them. If the installation reported disk errors, start it again.</source>
-        <translation>Attenzione: mentre la macchina virtuale scriveva il disco {number}, Windows ne ha trovato le nuove partizioni e potrebbe averle montate. Se l&apos;installazione ha segnalato errori del disco, ripetila.</translation>
+        <translation>Attenzione: mentre la macchina virtuale scriveva il disco {number}, Windows ne ha trovato le nuove partizioni e potrebbe averle montate. Se l&apos;installazione ha segnalato errori del disco, riavviala.</translation>
     </message>
     <message>
         <source>The volumes of disk {number} are unlocked.</source>
