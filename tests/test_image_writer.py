@@ -10,6 +10,7 @@ from __future__ import annotations
 import gzip
 import lzma
 import os
+import stat
 import struct
 import subprocess
 import zipfile
@@ -64,7 +65,7 @@ def test_every_packing_gives_the_same_bytes(tmp_path, packing):
     elif packing == "xz":
         path = tmp_path / "fydeos.img.xz"
         path.write_bytes(lzma.compress(data))
-        size = None
+        size = len(data)  # read from the .xz index
     else:
         path = tmp_path / "image.img.gz"
         path.write_bytes(gzip.compress(data))
@@ -154,8 +155,8 @@ def test_a_drive_smaller_than_the_image_is_refused(tmp_path):
 
 
 def test_a_packed_image_of_unknown_size_is_not_refused(tmp_path):
-    path = tmp_path / "image.img.xz"
-    path.write_bytes(lzma.compress(b"\0" * 4096))
+    path = tmp_path / "image.img.gz"
+    path.write_bytes(gzip.compress(b"\0" * 4096))
     iw.check_fits(str(path), disk(10))
 
 
@@ -170,23 +171,50 @@ def test_the_mode_is_registered_and_linux_only(monkeypatch):
 # ----------------------------------------------------------------------
 # The elevated script and the backend, with stand-in commands
 # ----------------------------------------------------------------------
-DISK = "/dev/loop0"
-needs_block = pytest.mark.skipif(
-    os.name == "nt" or not Path(DISK).is_block_device(), reason="needs the /dev/loop0 node"
-)
+@pytest.fixture
+def drive_node(tmp_path) -> str:
+    """A block device node the script accepts as "the drive" but cannot write.
+
+    As root: a node with a major number reserved for local use (240), which
+    no driver serves, so any real open fails.  Otherwise /dev/loop0, which an
+    unprivileged user cannot open for writing.  The stand-in dd never opens
+    it either; tests also check the stand-ins were the ones used.
+    """
+    if os.name == "nt":
+        pytest.skip("POSIX shell scripts")
+    if os.geteuid() == 0:
+        node = tmp_path / "sdfake"
+        os.mknod(node, 0o600 | stat.S_IFBLK, os.makedev(240, 0))
+        return str(node)
+    if Path("/dev/loop0").is_block_device():
+        return "/dev/loop0"
+    pytest.skip("needs a block device node")
 
 
-def fakes(tmp_path: Path, *, corrupt: bool = False, disk_type: str = "disk") -> dict[str, str]:
+def fakes(
+    tmp_path: Path,
+    *,
+    corrupt: bool = False,
+    disk_type: str = "disk",
+    mounted: str = "",
+    rm_tran: str = "1 usb",
+) -> dict[str, str]:
     """dd/head/lsblk/blockdev stand-ins: the "drive" is the file $FAKE/drive."""
     bindir = tmp_path / "bin"
-    bindir.mkdir()
+    bindir.mkdir(exist_ok=True)
+    read_back = 'printf "X"; tail -c +2 "$FAKE/drive"' if corrupt else 'cat "$FAKE/drive"'
     commands = {
-        "dd": 'cat > "$FAKE/drive"; n=$(wc -c < "$FAKE/drive"); '
-        'echo "0+1 records in" >&2; echo "$n bytes (x MB) copied, 0.1 s, 1 MB/s" >&2',
-        "head": (
-            'printf "X"; tail -c +2 "$FAKE/drive"' if corrupt else 'cat "$FAKE/drive"'
-        ),
-        "lsblk": f'case "$*" in *TYPE*) echo {disk_type} ;; esac',
+        "dd": f"""case "$*" in
+  *of=*) cat > "$FAKE/drive"; n=$(wc -c < "$FAKE/drive")
+         echo "0+1 records in" >&2; echo "$n bytes (x MB) copied, 0.1 s, 1 MB/s" >&2 ;;
+  *if=*) {read_back} ;;
+esac""",
+        "head": read_back,
+        "lsblk": f"""case "$*" in
+  *TYPE*) echo {disk_type} ;;
+  *MOUNTPOINT*) printf '%s\\n' "{mounted}" ;;
+  *RM,TRAN*) echo "{rm_tran}" ;;
+esac""",
         "blockdev": "exit 0",
         "partprobe": "exit 0",
     }
@@ -197,35 +225,37 @@ def fakes(tmp_path: Path, *, corrupt: bool = False, disk_type: str = "disk") -> 
     return {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "FAKE": str(tmp_path)}
 
 
-def request(path: Path) -> InstallRequest:
-    return InstallRequest(iso_path=str(path), disk_device=DISK, mode=InstallMode.IMAGE)
-
-
-def run_backend(monkeypatch, tmp_path, image: Path, env: dict[str, str]):
+def run_backend(monkeypatch, tmp_path, image: Path, env: dict[str, str], device: str, **kw):
     # The script runs in this process's environment: point it at the stand-ins.
     monkeypatch.setenv("PATH", env["PATH"])
     monkeypatch.setenv("FAKE", env["FAKE"])
     monkeypatch.setattr(iw.platform, "system", lambda: "Linux")
     monkeypatch.setattr(iw, "missing_requirements", list)
-    monkeypatch.setattr(iw.unmount, "release_disk", lambda device: [f"{device} liberato."])
-    monkeypatch.setattr(iw.unmount, "restore_disk", lambda device: [])
-    monkeypatch.setattr(iw.disks, "ensure_unchanged", lambda device, expected: None)
+    monkeypatch.setattr(iw.unmount, "release_disk", lambda d: [f"{d} liberato."])
+    monkeypatch.setattr(iw.unmount, "restore_disk", lambda d: [])
+    monkeypatch.setattr(iw.disks, "ensure_unchanged", lambda d, expected: None)
     monkeypatch.setattr(iw.privileges, "elevate_command", list)
     events: list[tuple[int | None, str]] = []
-    backend = iw.ImageWriterBackend()
-    code = backend.run(request(image), lambda p, m: events.append((p, m)))
+    backend = kw.get("backend") or iw.ImageWriterBackend()
+    request = InstallRequest(iso_path=str(image), disk_device=device, mode=InstallMode.IMAGE)
+    code = backend.run(request, lambda p, m: events.append((p, m)))
     return code, events
 
 
-@needs_block
-def test_the_image_is_written_and_checked(monkeypatch, tmp_path):
-    data = chromeos_image(3 * 1024 * 1024 + 123)
+def zipped(tmp_path: Path, data: bytes) -> Path:
     image = tmp_path / "chromeos_flex.bin.zip"
-    with zipfile.ZipFile(image, "w") as archive:
+    with zipfile.ZipFile(image, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("chromeos_flex.bin", data)
-    code, events = run_backend(monkeypatch, tmp_path, image, fakes(tmp_path))
+    return image
+
+
+def test_the_image_is_written_and_checked(monkeypatch, tmp_path, drive_node):
+    data = chromeos_image(3 * 1024 * 1024 + 512)
+    code, events = run_backend(
+        monkeypatch, tmp_path, zipped(tmp_path, data), fakes(tmp_path), drive_node
+    )
     assert code == 0
-    assert (tmp_path / "drive").read_bytes() == data
+    assert (tmp_path / "drive").read_bytes() == data  # the stand-in dd was used
     messages = [m for _, m in events if m]
     assert any(m.startswith("Riconosciuta un'immagine ChromeOS") for m in messages)
     assert any(m.startswith("Verificato") for m in messages)
@@ -234,50 +264,95 @@ def test_the_image_is_written_and_checked(monkeypatch, tmp_path):
     assert percentages == sorted(percentages)
 
 
-@needs_block
-def test_a_drive_that_reads_back_wrong_is_an_error(monkeypatch, tmp_path):
+def test_an_odd_sized_image_is_read_back_too(monkeypatch, tmp_path, drive_node):
+    image = tmp_path / "odd.img"
+    image.write_bytes(os.urandom(1000))
+    code, events = run_backend(monkeypatch, tmp_path, image, fakes(tmp_path), drive_node)
+    assert code == 0
+    assert events[-1] == (100, "Immagine scritta.")
+
+
+def test_a_drive_that_reads_back_wrong_is_an_error(monkeypatch, tmp_path, drive_node):
     image = tmp_path / "image.img"
     image.write_bytes(os.urandom(1024 * 1024))
     with pytest.raises(BackendError, match="difettoso o falso"):
-        run_backend(monkeypatch, tmp_path, image, fakes(tmp_path, corrupt=True))
+        run_backend(monkeypatch, tmp_path, image, fakes(tmp_path, corrupt=True), drive_node)
 
 
-@needs_block
-def test_a_partition_is_not_written(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("options", "said"),
+    [
+        ({"disk_type": "part"}, "not a whole drive"),
+        ({"mounted": "/media/mario/STICK"}, "still in use"),
+        ({"rm_tran": "0 sata"}, "not a removable or USB drive"),
+    ],
+)
+def test_the_script_refuses_before_writing(monkeypatch, tmp_path, drive_node, options, said):
     image = tmp_path / "image.img"
     image.write_bytes(os.urandom(4096))
-    with pytest.raises(BackendError, match="not a whole drive"):
-        run_backend(monkeypatch, tmp_path, image, fakes(tmp_path, disk_type="part"))
+    with pytest.raises(BackendError, match=said):
+        run_backend(monkeypatch, tmp_path, image, fakes(tmp_path, **options), drive_node)
     assert not (tmp_path / "drive").exists()
 
 
-@needs_block
-def test_the_script_reports_a_failed_write(tmp_path):
-    env = fakes(tmp_path)
-    (tmp_path / "bin/dd").write_text(
-        "#!/bin/sh\ncat >/dev/null\n"
-        "echo \"dd: error writing '/dev/loop0': No space left on device\" >&2\nexit 1\n"
-    )
-    result = subprocess.run(
-        ["sh", "-c", iw.write_script(), "sh", f"disk:{DISK}", "size:", "serial:", "cancel:"],
-        input=b"data", capture_output=True, env=env, check=False,
-    )
-    assert result.stdout.decode().strip() == (
-        "WRITE-FAILED dd: error writing '/dev/loop0': No space left on device"
-    )
+def test_a_corrupt_archive_stops_the_script_and_leaves_nothing_running(
+    monkeypatch, tmp_path, drive_node
+):
+    data = os.urandom(3 * 1024 * 1024)
+    image = zipped(tmp_path, data)
+    raw = bytearray(image.read_bytes())
+    # Damage the middle of the compressed data, past the first chunk read.
+    middle = len(raw) // 2
+    raw[middle : middle + 64] = bytes(64)
+    image.write_bytes(bytes(raw))
+    backend = iw.ImageWriterBackend()
+    with pytest.raises(BackendError):
+        run_backend(monkeypatch, tmp_path, image, fakes(tmp_path), drive_node, backend=backend)
+    # The script was told to stop before reading back, and was waited for.
+    assert backend.cancelled
 
 
-@needs_block
-def test_a_cancelled_write_is_not_read_back(tmp_path):
+def test_cancel_before_the_password_writes_nothing(tmp_path, drive_node):
     env = fakes(tmp_path)
     cancel = tmp_path / "cancel"
     cancel.write_text("")
     result = subprocess.run(
-        ["sh", "-c", iw.write_script(), "sh", f"disk:{DISK}", "size:", "serial:",
+        ["sh", "-c", iw.write_script(), "sh", f"disk:{drive_node}", "size:", "serial:",
          f"cancel:{cancel}"],
         input=b"data", capture_output=True, env=env, check=False,
     )
     assert result.stdout.decode().strip() == "CANCELLED"
+    assert not (tmp_path / "drive").exists()
+
+
+def test_a_write_verified_after_cancel_stays_verified(monkeypatch, tmp_path, drive_node):
+    class LateCancel(iw.ImageWriterBackend):
+        def _finish(self, *args, **kwargs):
+            self._cancelled = True  # pressed while the drive was read back
+            return super()._finish(*args, **kwargs)
+
+    image = tmp_path / "image.img"
+    image.write_bytes(os.urandom(8192))
+    _, events = run_backend(
+        monkeypatch, tmp_path, image, fakes(tmp_path), drive_node, backend=LateCancel()
+    )
+    assert events[-1] == (100, "Immagine scritta.")
+
+
+def test_the_script_reports_a_failed_write(tmp_path, drive_node):
+    env = fakes(tmp_path)
+    (tmp_path / "bin/dd").write_text(
+        "#!/bin/sh\ncat >/dev/null\n"
+        "echo \"dd: error writing '/dev/sdz': No space left on device\" >&2\nexit 1\n"
+    )
+    result = subprocess.run(
+        ["sh", "-c", iw.write_script(), "sh", f"disk:{drive_node}", "size:", "serial:",
+         "cancel:"],
+        input=b"data", capture_output=True, env=env, check=False,
+    )
+    assert result.stdout.decode().strip() == (
+        "WRITE-FAILED dd: error writing '/dev/sdz': No space left on device"
+    )
 
 
 def test_the_script_checks_the_drive_first(tmp_path):
@@ -295,3 +370,34 @@ def test_the_drive_identity_travels_to_the_script():
         "disk:/dev/sdz", "size:16000000000", "serial:ABC 1"
     ]
     assert iw.drivecheck.identity_args("/dev/sdz", None) == ["disk:/dev/sdz", "size:", "serial:"]
+
+
+# ----------------------------------------------------------------------
+# Archives seen in the wild
+# ----------------------------------------------------------------------
+def test_a_zip_made_on_a_mac_is_accepted(tmp_path):
+    path = tmp_path / "x.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("image.bin", b"disk")
+        archive.writestr("__MACOSX/._image.bin", b"apple metadata")
+    opened = iw.open_image(str(path))
+    try:
+        assert opened.stream.read() == b"disk"
+    finally:
+        opened.close()
+
+
+def test_the_size_of_an_xz_image_is_known_before_writing(tmp_path):
+    path = tmp_path / "fydeos.img.xz"
+    path.write_bytes(lzma.compress(b"\0" * 5000))
+    assert iw.image_size(str(path)) == 5000
+    with pytest.raises(BackendError, match="troppo piccolo"):
+        iw.check_fits(str(path), disk(4999))
+
+
+def test_an_invalid_xz_is_an_error_not_a_crash(monkeypatch, tmp_path, drive_node):
+    image = tmp_path / "broken.img.xz"
+    image.write_bytes(b"\xfd7zXZ\x00" + os.urandom(4000))
+    with pytest.raises(BackendError):
+        run_backend(monkeypatch, tmp_path, image, fakes(tmp_path), drive_node)
+    assert not (tmp_path / "drive").exists()

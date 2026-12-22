@@ -514,8 +514,16 @@ Vuoi interrompere e uscire?</translation>
         <translation>Immagine inviata. Attendo che il disco finisca di scrivere, poi la rileggo per verificarla (può richiedere diversi minuti)…</translation>
     </message>
     <message>
+        <source>The drive has not finished after {hours} hours. It may still be in use: do not unplug it until its light stops, then write it again.</source>
+        <translation>Il disco non ha finito dopo {hours} ore. Potrebbe essere ancora in uso: non scollegarlo finché la sua spia non si ferma, poi scrivi di nuovo l&apos;immagine.</translation>
+    </message>
+    <message>
         <source>Writing the image to {device} (the system may ask for your password)…</source>
         <translation>Scrittura dell&apos;immagine su {device} (il sistema potrebbe chiedere la password)…</translation>
+    </message>
+    <message>
+        <source>The drive does not hold the image: {written} bytes written of the {sent} sent, or the bytes read back differ. The drive may be faulty or fake: try another one.</source>
+        <translation>Il disco non contiene l&apos;immagine: {written} byte scritti dei {sent} inviati, oppure i byte riletti sono diversi. Il disco potrebbe essere difettoso o falso: prova con un altro.</translation>
     </message>
     <message>
         <source>Reading the image failed: {error}</source>
@@ -524,10 +532,6 @@ Vuoi interrompere e uscire?</translation>
     <message>
         <source>Cancelled. The drive holds part of the image and will not start: write it again or format it.</source>
         <translation>Annullato. Il disco contiene solo una parte dell&apos;immagine e non si avvierà: scrivila di nuovo oppure formatta il disco.</translation>
-    </message>
-    <message>
-        <source>The drive does not hold what was written ({written} of {sent} bytes read back, or a different checksum). The drive may be faulty or fake: try another one.</source>
-        <translation>Il disco non contiene ciò che è stato scritto ({written} byte riletti su {sent}, oppure impronta diversa). Il disco potrebbe essere difettoso o falso: prova con un altro.</translation>
     </message>
     <message>
         <source>Checked: the {count} bytes read back from the drive are the image&apos;s (SHA-256 {sha}).</source>

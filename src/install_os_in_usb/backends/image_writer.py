@@ -36,6 +36,7 @@ import struct
 import subprocess
 import tempfile
 import zipfile
+import zlib
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -91,6 +92,67 @@ class OpenedImage:
                 item.close()
 
 
+# What reading a damaged or unusual archive can raise: a corrupt deflate or
+# gzip stream (zlib.error, BadGzipFile is an OSError), a Deflate64 or
+# encrypted zip member (NotImplementedError, RuntimeError), a truncated file.
+READ_ERRORS = (
+    OSError,
+    EOFError,
+    ValueError,
+    RuntimeError,
+    NotImplementedError,
+    zlib.error,
+    lzma.LZMAError,
+    zipfile.BadZipFile,
+)
+
+_XZ_FOOTER_MAGIC = b"YZ"
+_XZ_FOOTER_SIZE = 12
+_VARINT_BITS = 7
+_VARINT_MORE = 0x80
+
+
+def _varint(data: bytes, offset: int) -> tuple[int, int]:
+    value = shift = 0
+    while True:
+        byte = data[offset]
+        offset += 1
+        value |= (byte & ~_VARINT_MORE & 0xFF) << shift
+        if not byte & _VARINT_MORE:
+            return value, offset
+        shift += _VARINT_BITS
+
+
+def xz_uncompressed_size(raw: IO[bytes]) -> int | None:
+    """The unpacked size of a single-stream .xz file, from its index; None if unknown.
+
+    An .xz file ends with an index listing every block's unpacked size
+    (xz file format 1.0.4, sections 2.1.2.4 and 4), so the size is known
+    without unpacking anything - which lets the drive's size be checked
+    before it is erased.  Several concatenated streams, or stream padding,
+    give None: the write then simply stops at the end of the drive.
+    """
+    try:
+        raw.seek(-_XZ_FOOTER_SIZE, os.SEEK_END)
+        footer = raw.read(_XZ_FOOTER_SIZE)
+        if len(footer) != _XZ_FOOTER_SIZE or footer[10:] != _XZ_FOOTER_MAGIC:
+            return None
+        index_size = (struct.unpack_from("<I", footer, 4)[0] + 1) * 4
+        raw.seek(-_XZ_FOOTER_SIZE - index_size, os.SEEK_END)
+        index = raw.read(index_size)
+        if not index or index[0] != 0:
+            return None
+        count, offset = _varint(index, 1)
+        total = 0
+        for _ in range(count):
+            _, offset = _varint(index, offset)  # unpadded size
+            unpacked, offset = _varint(index, offset)
+            total += unpacked
+        return total
+    except (OSError, IndexError, struct.error):
+        return None
+
+
 @dataclass(frozen=True)
 class _Sent:
     """What was sent to the drive: its size, its SHA-256, and whether it is ChromeOS."""
@@ -113,7 +175,11 @@ def _zip_member(archive: zipfile.ZipFile) -> zipfile.ZipInfo:
     images = [
         info
         for info in archive.infolist()
-        if not info.is_dir() and _suffix(info.filename) in IMAGE_SUFFIXES
+        if not info.is_dir()
+        and _suffix(info.filename) in IMAGE_SUFFIXES
+        # A zip made on a Mac carries "__MACOSX/._name" copies of metadata.
+        and not info.filename.startswith("__MACOSX/")
+        and not os.path.basename(info.filename).startswith("._")
     ]
     if len(images) != 1:
         raise BackendError(
@@ -151,12 +217,14 @@ def open_image(path: str) -> OpenedImage:
                 stream, member.file_size, raw.tell, file_size, (stream, archive, raw)
             )
         if suffix == ".xz":
+            size = xz_uncompressed_size(raw)
+            raw.seek(0)
             stream = lzma.open(raw)  # noqa: SIM115 - closed by OpenedImage.close()
-            return OpenedImage(stream, None, raw.tell, file_size, (stream, raw))
+            return OpenedImage(stream, size, raw.tell, file_size, (stream, raw))
         if suffix == ".gz":
             stream = gzip.open(raw)  # noqa: SIM115 - closed by OpenedImage.close()
             return OpenedImage(stream, None, raw.tell, file_size, (stream, raw))
-    except (OSError, zipfile.BadZipFile, lzma.LZMAError) as exc:
+    except READ_ERRORS as exc:
         raw.close()
         raise BackendError(
             translate("image_writer", "Cannot read {path}: {error}").format(path=path, error=exc)
@@ -238,8 +306,21 @@ def write_script() -> str:
 
     Arguments: ``disk:``/``size:``/``serial:`` (:func:`drivecheck.identity_args`),
     then ``cancel:<path>`` - a file the program creates when the user cancels,
-    so that the script does not spend minutes reading back a half-written
-    drive.  Prints ``WRITTEN <bytes> <sha256>`` on success.
+    checked before the first byte is written (the user may cancel while the
+    password prompt is open) and before the read-back.  Prints
+    ``WRITTEN <bytes> <sha256>`` on success, ``CANCELLED``, or
+    ``WRITE-FAILED <why>``.
+
+    * Nothing on the drive may be in use: a file system still mounted (on a
+      partition, the whole disk, LUKS or LVM) would rewrite its superblock
+      over the image after it was verified.
+    * ``dd`` gets ``nocreat``: a drive unplugged at the last moment must not
+      become a regular file in ``/dev`` that then "verifies".
+    * While writing and reading back, the drive is locked with ``flock``,
+      which systemd-udevd honours: no partition-table rescan and no
+      automount of the new partitions until the check is done.
+    * The read-back bypasses the page cache (``iflag=direct``) and fails if
+      the read fails, so a fake or faulty drive cannot pass from memory.
     """
     return r"""set -u
 disk=
@@ -254,25 +335,66 @@ for arg in "$@"; do
     cancel:*) cancel=${arg#cancel:} ;;
   esac
 done
+cancelled() { [ -n "$cancel" ] && [ -e "$cancel" ]; }
 @IDENTITY_CHECK@
-if [ "$(lsblk -dno TYPE -- "$disk" 2>/dev/null)" != "disk" ]; then
+if [ "$(trim "$(lsblk -dno TYPE -- "$disk" 2>/dev/null)")" != "disk" ]; then
   echo "$disk is not a whole drive: nothing was done."
   exit 0
 fi
-if ! stats=$(dd of="$disk" bs=4M iflag=fullblock conv=fsync 2>&1 >/dev/null); then
+if ! used=$(lsblk -nro MOUNTPOINT -- "$disk" 2>/dev/null); then
+  echo "Could not tell whether $disk is in use: nothing was done."
+  exit 0
+fi
+if [ -n "$(trim "$used")" ] \
+    || [ -n "$(ls -A "/sys/block/$disk_name/holders" 2>/dev/null)" ] \
+    || ls -d "/sys/block/$disk_name/$disk_name"*/holders/* >/dev/null 2>&1; then
+  echo "Something on $disk is still in use (mounted, LVM, encryption): nothing was done."
+  exit 0
+fi
+if cancelled; then
+  echo "CANCELLED"
+  exit 0
+fi
+locked=0
+# Probed in a subshell first: a failed "exec" redirection ends a POSIX shell.
+if command -v flock >/dev/null 2>&1 && (exec 9<"$disk") 2>/dev/null; then
+  exec 9<"$disk"
+  if flock -x -w 30 9; then locked=1; fi
+fi
+if ! stats=$(dd of="$disk" bs=4M iflag=fullblock conv=fsync,nocreat 2>&1 >/dev/null); then
   why=$(printf '%s\n' "$stats" | grep -m 1 '^dd:' || printf '%s\n' "$stats" | tail -n 1)
   echo "WRITE-FAILED $why"
   exit 3
 fi
-if [ -n "$cancel" ] && [ -e "$cancel" ]; then
+if cancelled; then
   echo "CANCELLED"
   exit 0
 fi
 n=$(printf '%s\n' "$stats" | awk '/bytes/ { print $1; exit }')
 case $n in ''|*[!0-9]*) echo "WRITE-FAILED could not read how much dd wrote"; exit 3 ;; esac
-blockdev --flushbufs "$disk" 2>/dev/null
-sum=$(head -c "$n" -- "$disk" | sha256sum | cut -d' ' -f1)
+if [ ! -b "$disk" ]; then
+  echo "WRITE-FAILED $disk disappeared while it was being written"
+  exit 3
+fi
+if ! blockdev --flushbufs "$disk"; then
+  echo "WRITE-FAILED could not empty the cache to read the drive back"
+  exit 3
+fi
+status=$(mktemp) || { echo "WRITE-FAILED could not create a temporary file"; exit 3; }
+if [ $((n % 512)) -eq 0 ]; then
+  sum=$( (dd if="$disk" bs=4M iflag=direct,count_bytes count="$n" status=none; echo $? >"$status") \
+    | sha256sum | cut -d' ' -f1)
+else
+  sum=$( (head -c "$n" -- "$disk"; echo $? >"$status") | sha256sum | cut -d' ' -f1)
+fi
+read_status=$(cat "$status")
+rm -f -- "$status"
+if [ "$read_status" != 0 ]; then
+  echo "WRITE-FAILED the drive could not be read back"
+  exit 3
+fi
 echo "WRITTEN $n $sum"
+if [ "$locked" = 1 ]; then exec 9<&-; fi
 blockdev --rereadpt "$disk" 2>/dev/null || partprobe "$disk" 2>/dev/null || true
 exit 0
 """.replace("@IDENTITY_CHECK@", drivecheck.IDENTITY_CHECK)
@@ -395,7 +517,12 @@ class ImageWriterBackend:
     def _write(
         self, request: InstallRequest, opened: OpenedImage, progress: ProgressCallback
     ) -> int:
-        head = opened.stream.read(_HEAD)
+        try:
+            head = opened.stream.read(_HEAD)
+        except READ_ERRORS as exc:
+            raise BackendError(
+                translate("image_writer", "Reading the image failed: {error}").format(error=exc)
+            ) from exc
         if not head:
             raise BackendError(translate("image_writer", "The image is empty."))
         chromeos = looks_like_chromeos(head)
@@ -411,18 +538,40 @@ class ImageWriterBackend:
         if self._cancelled:
             return 0
         process = self._start(request, progress)
-        sent, sha = self._send(process, opened, head, progress)
+        try:
+            sent, sha = self._send(process, opened, head, progress)
+        except BaseException:
+            # Whatever went wrong, the root script must not be left behind
+            # holding the drive: tell it to stop, close its input, wait.
+            self._stop(process)
+            raise
         if not self._cancelled:
             progress(85, translate(
                 "image_writer",
                 "Image sent. Waiting for the drive to finish writing, then reading it "
                 "back to check it (this can take several minutes)…",
             ))
-        # communicate() flushes and closes stdin (ignoring a broken pipe):
-        # the end of the image is what tells dd to finish.
-        out, err = process.communicate(timeout=_READ_BACK_TIMEOUT_S)
+        try:
+            # communicate() flushes and closes stdin (ignoring a broken pipe):
+            # the end of the image is what tells dd to finish.
+            out, err = process.communicate(timeout=_READ_BACK_TIMEOUT_S)
+        except subprocess.TimeoutExpired as exc:
+            raise BackendError(translate(
+                "image_writer",
+                "The drive has not finished after {hours} hours. It may still be in "
+                "use: do not unplug it until its light stops, then write it again.",
+            ).format(hours=_READ_BACK_TIMEOUT_S // 3600)) from exc
         done = subprocess.CompletedProcess(process.args, process.returncode, out, err)
         return self._finish(request, progress, done, _Sent(sent, sha, chromeos))
+
+    def _stop(self, process: subprocess.Popen) -> None:
+        """Make the script end without reading back, and wait until it has."""
+        self.cancel()
+        if process.stdin is not None:
+            with suppress(OSError):
+                process.stdin.close()
+        with suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=_READ_BACK_TIMEOUT_S)
 
     def _start(self, request: InstallRequest, progress: ProgressCallback) -> subprocess.Popen:
         self._workdir = tempfile.mkdtemp(prefix="install-os-in-usb-image-")
@@ -471,12 +620,8 @@ class ImageWriterBackend:
                 chunk = opened.stream.read(CHUNK)
         except BrokenPipeError:
             pass  # the script stopped reading: its output says why
-        except (OSError, EOFError, lzma.LZMAError, zipfile.BadZipFile) as exc:
-            # Stop the script before it checks a half-written drive.
-            self.cancel()
-            with suppress(OSError):
-                process.stdin.close()
-            process.wait()
+        except READ_ERRORS as exc:
+            # The caller stops the script before it reads back a half-written drive.
             raise BackendError(
                 translate("image_writer", "Reading the image failed: {error}").format(error=exc)
             ) from exc
@@ -500,7 +645,9 @@ class ImageWriterBackend:
         for line in lines:
             if line is not result:
                 progress(None, line)
-        if self._cancelled or result == "CANCELLED":
+        # The script's own word first: a write it finished and verified stays
+        # verified even if Cancel was pressed after the last byte was sent.
+        if result == "CANCELLED" or (self._cancelled and not result.startswith("WRITTEN")):
             progress(100, translate(
                 "image_writer",
                 "Cancelled. The drive holds part of the image and will not start: write "
@@ -512,9 +659,9 @@ class ImageWriterBackend:
             if int(written) != sent or on_drive != sha:
                 raise BackendError(translate(
                     "image_writer",
-                    "The drive does not hold what was written ({written} of {sent} bytes "
-                    "read back, or a different checksum). The drive may be faulty or "
-                    "fake: try another one.",
+                    "The drive does not hold the image: {written} bytes written of the "
+                    "{sent} sent, or the bytes read back differ. The drive may be faulty "
+                    "or fake: try another one.",
                 ).format(written=written, sent=sent))
             progress(None, translate(
                 "image_writer",

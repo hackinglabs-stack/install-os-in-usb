@@ -76,7 +76,9 @@ def mounted_partitions(device: str) -> list[str]:
 
     def walk(nodes: list[dict]) -> None:
         for node in nodes:
-            if node.get("type") == "part" and node.get("mountpoint") and node.get("path"):
+            # Any node: a file system can sit on the whole disk (a "superfloppy",
+            # an ISO written as it is) or on LUKS/LVM inside a partition.
+            if node.get("mountpoint") and node.get("path"):
                 found.append(node["path"])
             walk(node.get("children", []))
 

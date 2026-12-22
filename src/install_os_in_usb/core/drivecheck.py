@@ -13,7 +13,8 @@ from install_os_in_usb.backends.base import DiskIdentity
 
 # Shell code, run with ``set -u`` after ``disk``, ``size`` and ``serial`` are
 # set (empty means unknown).  Prints one line and exits 0 when the device is
-# not the confirmed drive, so the caller logs it and carries on; defines
+# not the confirmed drive - or no longer a removable or USB drive, the only
+# kind the program offers - so the caller logs it and carries on; defines
 # ``trim`` and ``of_drive`` ("this partition is on the drive") for the rest
 # of the script.  LC_ALL=C: lsblk and dd are read by the script.
 IDENTITY_CHECK = r"""export LC_ALL=C
@@ -31,6 +32,13 @@ if [ -n "$serial" ] \
   echo "$disk is not the drive that was confirmed (another serial): nothing was done."
   exit 0
 fi
+case " $(lsblk -dnro RM,TRAN -- "$disk" 2>/dev/null) " in
+  " 1 "*|*" usb "*) ;;
+  *)
+    echo "$disk is not a removable or USB drive: nothing was done."
+    exit 0
+    ;;
+esac
 disk_name=${disk##*/}
 of_drive() {
   [ -b "$1" ] && [ "$(trim "$(lsblk -no PKNAME -- "$1" 2>/dev/null | head -n 1)")" = "$disk_name" ]

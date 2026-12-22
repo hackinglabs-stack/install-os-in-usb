@@ -16,9 +16,14 @@ Planned work is tracked in the
   systems ship as images of a whole disk (`.bin`, `.img`), not ISOs, and are meant
   to be written to a USB drive unchanged. The new mode does that from Linux: it
   reads `.bin`, `.img` and `.raw` directly or from the `.zip`, `.xz` or `.gz` they
-  come in, checks the drive before and again after the password prompt, writes
-  with `dd ... conv=fsync`, then reads the bytes back and compares their SHA-256
-  with what was sent, so "Image written." means the drive holds the image. A
+  come in (the size of an `.xz` is read from its index, so a drive too small is
+  refused before it is erased), checks the drive before and again after the
+  password prompt (same size and serial, still a removable or USB drive, nothing
+  on it mounted or held by LVM or encryption), writes with `dd ... conv=fsync`
+  while holding the lock udev honours, then reads the bytes back past the cache
+  and compares their SHA-256 with what was sent, so "Image written." means the
+  drive holds the image. Unmounting before writing now also covers a file system
+  on the whole disk, LUKS and LVM, not only partitions. A
   ChromeOS image is recognised by its GPT partition names (`STATE`, `KERN-A`,
   `ROOT-A`) and gets a note on what to expect at first boot. Tested by writing
   `.bin`, `.zip` and `.xz` images to a loop device and comparing the bytes, not yet
