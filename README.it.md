@@ -11,7 +11,7 @@
 Installa un sistema operativo completo (Windows o Linux) su un disco esterno USB
 partendo da un file ISO, da Windows 11 o da Ubuntu/Debian, con interfaccia grafica.
 
-> ## ⚠ BETA — v0.5.0, software in sviluppo e in prova
+> ## ⚠ BETA — v0.6.0, software in sviluppo e in prova
 >
 > **Il programma cancella il disco che gli indichi.** Usalo solo con dischi e dati
 > che puoi permetterti di perdere, e tieni una copia di sicurezza.
@@ -44,22 +44,22 @@ codice, si comincia dalla [guida per contribuire](https://github.com/hackinglabs
 
 Ogni release contiene pacchetti pronti, quindi non servono né Python né pip.
 
-### [⬇ Scarica la versione 0.5.0](https://github.com/hackinglabs-stack/install-os-in-usb/releases/tag/v0.5.0)
+### [⬇ Scarica la versione 0.6.0](https://github.com/hackinglabs-stack/install-os-in-usb/releases/tag/v0.6.0)
 
 Fai clic sul file per il tuo sistema per scaricarlo; il link qui sopra porta alla
 pagina della release, con le note. Finora tutte le release sono beta pubblicate come
 pre-release, che il link «ultima release» di GitHub salta, quindi qui i file sono
 collegati direttamente. `<ver>` nei comandi qui sotto è la versione della release,
-qui `0.5.0`:
+qui `0.6.0`:
 
 | Pacchetto | Per | File |
 |---|---|---|
-| Installer per Windows | Windows 10/11, 64 bit | [`install-os-in-usb-0.5.0-setup.exe`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-setup.exe) |
-| Windows portabile | Windows 10/11, 64 bit, senza installazione | [`install-os-in-usb-0.5.0-windows-x64.zip`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-windows-x64.zip) |
-| AppImage | Linux a 64 bit (x86_64) con glibc 2.34+: Ubuntu 22.04, Debian 12, Fedora 35 o più recenti | [`install-os-in-usb-0.5.0-x86_64.AppImage`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-x86_64.AppImage) |
-| Pacchetto Debian | Debian 12, Ubuntu 24.04 LTS o più recenti, 64 bit (PySide6 incluso) | [`install-os-in-usb_0.5.0_amd64.deb`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb_0.5.0_amd64.deb) |
-| Pacchetto Fedora | Fedora (versioni correnti) | [`install-os-in-usb-0.5.0-1.noarch.rpm`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-1.noarch.rpm) |
-| Pacchetto Arch Linux | Arch Linux e derivate | [`install-os-in-usb-0.5.0-1-any.pkg.tar.zst`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.5.0/install-os-in-usb-0.5.0-1-any.pkg.tar.zst) |
+| Installer per Windows | Windows 10/11, 64 bit | [`install-os-in-usb-0.6.0-setup.exe`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.6.0/install-os-in-usb-0.6.0-setup.exe) |
+| Windows portabile | Windows 10/11, 64 bit, senza installazione | [`install-os-in-usb-0.6.0-windows-x64.zip`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.6.0/install-os-in-usb-0.6.0-windows-x64.zip) |
+| AppImage | Linux a 64 bit (x86_64) con glibc 2.34+: Ubuntu 22.04, Debian 12, Fedora 35 o più recenti | [`install-os-in-usb-0.6.0-x86_64.AppImage`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.6.0/install-os-in-usb-0.6.0-x86_64.AppImage) |
+| Pacchetto Debian | Debian 12, Ubuntu 24.04 LTS o più recenti, 64 bit (PySide6 incluso) | [`install-os-in-usb_0.6.0_amd64.deb`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.6.0/install-os-in-usb_0.6.0_amd64.deb) |
+| Pacchetto Fedora | Fedora (versioni correnti) | [`install-os-in-usb-0.6.0-1.noarch.rpm`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.6.0/install-os-in-usb-0.6.0-1.noarch.rpm) |
+| Pacchetto Arch Linux | Arch Linux e derivate | [`install-os-in-usb-0.6.0-1-any.pkg.tar.zst`](https://github.com/hackinglabs-stack/install-os-in-usb/releases/download/v0.6.0/install-os-in-usb-0.6.0-1-any.pkg.tar.zst) |
 
 I pacchetti contengono il programma, non gli strumenti di sistema che usa: QEMU, il
 firmware UEFI e gli strumenti di partizionamento vengono dal tuo sistema, come
@@ -320,7 +320,7 @@ tests/                 # test automatici
 - [x] **[v0.3](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/2)** – Modalità offline Windows 10/11 da Windows (DISM + bcdboot + unattend.xml), installazioni portabili e controllo dell'avvio in modalità VM, controlli di sicurezza sui dischi
 - [x] **[v0.4](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/3)** – Pacchetti: AppImage e `.deb` per Linux, installer e zip portabile per Windows
 - [x] **[v0.5](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/4)** – Internazionalizzazione dell'interfaccia: il programma parla la lingua del computer (inglese o italiano, inglese per tutte le altre). Le traduzioni in altre lingue sono benvenute: vedi [CONTRIBUTING](CONTRIBUTING.it.md#aggiungere-una-lingua) · *la revisione grafica prevista insieme non è iniziata e passa al percorso verso la v1.0*
-- [ ] **[v0.6](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/8)** – Immagini disco ChromeOS Flex e FydeOS, da Linux ([#77](https://github.com/hackinglabs-stack/install-os-in-usb/pull/77)) e da Windows ([#79](https://github.com/hackinglabs-stack/install-os-in-usb/pull/79)) e rete via cavo sugli altri PC per i dischi Linux fatti in modalità VM ([#75](https://github.com/hackinglabs-stack/install-os-in-usb/pull/75)) · *già nel ramo principale, da rilasciare*
+- [x] **[v0.6](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/8)** – Immagini disco ChromeOS Flex e FydeOS, da Linux ([#77](https://github.com/hackinglabs-stack/install-os-in-usb/pull/77)) e da Windows ([#79](https://github.com/hackinglabs-stack/install-os-in-usb/pull/79)) e rete via cavo sugli altri PC per i dischi Linux fatti in modalità VM ([#75](https://github.com/hackinglabs-stack/install-os-in-usb/pull/75))
 - [ ] **[v0.7](https://github.com/hackinglabs-stack/install-os-in-usb/milestone/9)** – Avvio portatile: il sistema installato sul disco si avvia in una finestra su qualsiasi PC, con la scelta tra salvare e scartare le modifiche ([#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78))
 - [ ] **v1.0** – Prima versione stabile
 
