@@ -32,6 +32,7 @@ def window(qapp, monkeypatch):
     monkeypatch.setattr(gui_app.hostsettings, "time_zone", lambda: "")
     monkeypatch.setattr(gui_app.hostsettings, "locale_name", lambda: "")
     win = gui_app.MainWindow()
+    win.disk_combo.setCurrentIndex(0)
     yield win
     win.close()
     win.deleteLater()
@@ -54,6 +55,10 @@ def empty_window(qapp, monkeypatch):
 def test_the_window_lists_the_detected_drive(window):
     assert window.disk_combo.count() == 1
     assert window.selected_disk() == FAKE_DISK
+    assert "Test Drive" in window.warning.text()
+    window.refresh_btn.click()
+    assert window.selected_disk() is None
+    assert not window.start_btn.isEnabled()
 
 
 def test_an_empty_system_shows_a_placeholder(empty_window):
@@ -81,6 +86,9 @@ def test_vm_mode_is_the_default(window):
 
 def test_advanced_options_start_collapsed(window):
     assert window.advanced_box.isChecked() is False
+    assert not window.memory_spin.isVisibleTo(window)
+    window.advanced_box.setChecked(True)
+    assert window.memory_spin.isVisibleTo(window)
     assert window.memory_spin.value() >= gui_app.vm.MIN_MEMORY_MB
 
 
@@ -355,7 +363,7 @@ def test_build_request_trims_the_iso_path(window, fake_iso):
 # ----------------------------------------------------------------------
 def test_an_install_does_not_start_without_confirmation(window, fake_iso, monkeypatch):
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: ("", False))
+        gui_app.EraseDialog, "get_text", staticmethod(lambda *a: ("", False))
     )
     window.iso_edit.setText(fake_iso)
     window._start()
@@ -364,11 +372,11 @@ def test_an_install_does_not_start_without_confirmation(window, fake_iso, monkey
 
 def test_the_confirmation_needs_the_exact_word(window, monkeypatch):
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: ("si", True))
+        gui_app.EraseDialog, "get_text", staticmethod(lambda *a: ("si", True))
     )
     assert window._confirm_erase(FAKE_DISK) is False
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat,
+        gui_app.EraseDialog,
         "get_text",
         staticmethod(lambda *a: (f" {gui_app.confirm_word().lower()} ", True)),
     )
@@ -376,11 +384,13 @@ def test_the_confirmation_needs_the_exact_word(window, monkeypatch):
 
 
 # ----------------------------------------------------------------------
-def test_running_controls_are_locked_and_released(window):
+def test_running_controls_are_locked_and_released(window, fake_iso):
+    window.iso_edit.setText(fake_iso)
     window._set_running(True)
     assert window.start_btn.isEnabled() is False
     assert window.cancel_btn.isEnabled() is True
     assert window.disk_combo.isEnabled() is False
+    assert window.launch_btn.isEnabled() is False
     window._set_running(False)
     assert window.start_btn.isEnabled() is True
     assert window.cancel_btn.isEnabled() is False
@@ -437,6 +447,7 @@ def test_the_window_closes_when_idle(window):
 def use_disk(window, disk: Disk) -> None:
     window.disk_combo.clear()
     window.disk_combo.addItem(disk.device, disk)
+    window.disk_combo.setCurrentIndex(0)
 
 
 def test_build_request_refuses_a_drive_too_small_for_the_iso(window, tmp_path):
@@ -471,7 +482,7 @@ def test_build_request_remembers_which_drive_was_confirmed(window, fake_iso):
 def test_a_too_small_drive_never_reaches_the_confirmation(window, tmp_path, monkeypatch):
     asked: list[str] = []
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat,
+        gui_app.EraseDialog,
         "get_text",
         staticmethod(lambda *a: asked.append("asked") or (gui_app.confirm_word(), True)),
     )
@@ -486,10 +497,90 @@ def test_a_too_small_drive_never_reaches_the_confirmation(window, tmp_path, monk
     assert not window.running
 
 
+@pytest.mark.parametrize("connected", [True, False])
+def test_drive_change_during_confirmation_never_starts_install(
+    window, fake_iso, monkeypatch, connected
+):
+    from dataclasses import replace
+
+    original = replace(FAKE_DISK, serial="MODEL-A-1234")
+    replacement = replace(FAKE_DISK, serial="MODEL-A-5678")
+    use_disk(window, original)
+    window.iso_edit.setText(fake_iso)
+    dialogs = record_dialogs(monkeypatch)
+
+    def confirm(parent, title, prompt):
+        assert "•••• 1234" in prompt
+        assert original.serial not in prompt
+        monkeypatch.setattr(
+            gui_app.disks, "list_removable_disks", lambda: [replacement] if connected else []
+        )
+        return gui_app.confirm_word(), True
+
+    monkeypatch.setattr(gui_app.EraseDialog, "get_text", staticmethod(confirm))
+    monkeypatch.setattr(gui_app, "InstallWorker", lambda request: pytest.fail("worker created"))
+    window.start_btn.click()
+    assert dialogs[0][:2] == ("warning", "Disco cambiato")
+    assert window.selected_disk() is None
+    assert not window.start_btn.isEnabled()
+
+
+def test_erase_dialog_requires_a_separate_button_action(window, qapp):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialog, QLineEdit, QPushButton
+
+    observed: list[bool] = []
+
+    def press_enter_in_field():
+        dialog = qapp.activeModalWidget()
+        if not isinstance(dialog, QDialog):
+            return
+        erase = dialog.findChild(QPushButton, "erase")
+        field = dialog.findChild(QLineEdit)
+        observed.append(erase.isEnabled())
+        field.setText(gui_app.confirm_word())
+        observed.append(erase.isEnabled())
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        observed.append(dialog.isVisible())
+        # Exercise the actual affirmative button after Enter was ignored.
+        erase.click()
+
+    QTimer.singleShot(0, press_enter_in_field)
+    assert window._confirm_erase(FAKE_DISK)
+    assert observed == [False, True, True]
+
+
+@pytest.mark.parametrize("width", [520, 760])
+def test_narrow_window_stacks_and_keeps_actions_in_reach(window, qapp, width):
+    window.show()
+    qapp.processEvents()
+    window.resize(width, 530)
+    window.show()
+    qapp.processEvents()
+    assert window.columns.direction() == gui_app.QBoxLayout.Direction.TopToBottom
+    assert not window.scroll.horizontalScrollBar().maximum()
+    window.scroll.ensureWidgetVisible(window.start_btn)
+    qapp.processEvents()
+    assert window.scroll.viewport().rect().contains(
+        window.start_btn.mapTo(window.scroll.viewport(), window.start_btn.rect().center())
+    )
+
+
+def test_launch_view_has_no_install_action(window):
+    window.launch_btn.click()
+    assert window.launch_card.isVisibleTo(window)
+    assert not window.start_btn.isVisibleTo(window)
+    assert not window.requirements_btn.isVisibleTo(window)
+    window.prepare_btn.click()
+    assert window.start_btn.isVisibleTo(window)
+    assert not window.launch_card.isVisibleTo(window)
+
+
 # ----------------------------------------------------------------------
 # Save log (#4)
 # ----------------------------------------------------------------------
-def test_the_save_log_button_sits_next_to_the_requirements(window):
+def test_the_save_log_button_works_with_the_log_collapsed(window):
     assert window.save_log_btn.text() == "Salva registro…"
     assert window.save_log_btn.isEnabled()
 
@@ -603,7 +694,7 @@ def english_window(english, window):
 def test_the_erase_confirmation_in_italian_word_for_word(window, monkeypatch):
     asked: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat,
+        gui_app.EraseDialog,
         "get_text",
         staticmethod(lambda parent, title, label: asked.append((title, label)) or ("", False)),
     )
@@ -624,7 +715,7 @@ def test_the_erase_confirmation_in_italian_word_for_word(window, monkeypatch):
 )
 def test_in_italian_only_the_italian_word_erases(window, monkeypatch, typed, accepted):
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: (typed, True))
+        gui_app.EraseDialog, "get_text", staticmethod(lambda *a: (typed, True))
     )
     assert window._confirm_erase(FAKE_DISK) is accepted
 
@@ -638,7 +729,7 @@ def test_in_english_the_word_shown_is_the_word_asked_for(
 ):
     asked: list[str] = []
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat,
+        gui_app.EraseDialog,
         "get_text",
         staticmethod(lambda parent, title, label: asked.append(label) or (typed, True)),
     )
@@ -649,7 +740,7 @@ def test_in_english_the_word_shown_is_the_word_asked_for(
 
 def test_a_cancelled_confirmation_never_starts_in_english(english_window, fake_iso, monkeypatch):
     monkeypatch.setattr(
-        gui_app.QInputDialogCompat, "get_text", staticmethod(lambda *a: ("CANCELLA", True))
+        gui_app.EraseDialog, "get_text", staticmethod(lambda *a: ("CANCELLA", True))
     )
     english_window.iso_edit.setText(fake_iso)
     english_window._start()
@@ -744,8 +835,8 @@ def test_the_window_is_in_english_when_english_is_chosen(english_window):
     win = english_window
     assert win.windowTitle() == f"Install OS in USB {gui_app.__version__} — BETA"
     assert win.beta_banner.text().startswith(f"\u26a0  BETA VERSION {gui_app.__version__}")
-    assert "keep a backup" in win.beta_banner.text()
-    assert win.start_btn.text() == "Start installation"
+    assert "keep a backup" in win.beta_banner.text().lower()
+    assert win.start_btn.text() == "Review and confirm"
     assert win.save_log_btn.text() == "Save log…"
     assert win.mode_combo.itemText(0) == "Virtual machine (any ISO)"
     assert win.user_box.title() == "Settings for the installed system"
