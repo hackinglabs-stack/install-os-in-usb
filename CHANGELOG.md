@@ -65,6 +65,19 @@ Planned work is tracked in the
   images mounted through loop devices (not on a real PC yet; LVM only with
   stand-in commands); Wi-Fi and the firmware some cards need are not covered, and
   Windows hosts cannot do this.
+- **VM mode on Windows: a USB stick is locked, not "taken offline"**
+  ([#82](https://github.com/hackinglabs-stack/install-os-in-usb/issues/82)).
+  Windows refuses to take removable media offline, and the two `Set-Disk` calls ran
+  in one PowerShell command that reported only the last one, so the log said
+  "Disk N taken offline." while the stick stayed online with its volumes mounted.
+  A stick is now recognised as removable media (asked with no access right) and
+  every volume on it is locked and dismounted until QEMU has exited; any other disk
+  counts as offline only when Windows lists it so afterwards, and its volumes are
+  locked if it does not. The drive is given back only after QEMU has exited, the
+  read-only attribute is cleared on purpose, and PowerShell's errors keep their
+  accented letters. Tested with stand-ins and the real PowerShell on Windows, not
+  yet with a real stick. By [@Pietro00x](https://github.com/Pietro00x) in
+  [#83](https://github.com/hackinglabs-stack/install-os-in-usb/pull/83).
 
 ### Documentation
 
