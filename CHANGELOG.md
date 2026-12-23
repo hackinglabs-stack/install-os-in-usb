@@ -10,6 +10,20 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+## [0.6.0] – 2026-12-23
+
+**Beta.** The program erases the drive you point it at. Use it only with drives and
+data you can afford to lose, and please
+[report what happens](https://github.com/hackinglabs-stack/install-os-in-usb/issues/1).
+Nothing in this release has been tried on a real drive yet: the new window, the disk
+image mode and the network fix were tested with simulated drives, disk images and
+CI only.
+
+This release was built with [@Pietro00x](https://github.com/Pietro00x), who wrote
+the disk image mode for Windows (#79) and the safer handling of USB sticks in VM
+mode on Windows (#83). The new window was written by the Codex agent (#84) and
+reviewed in #90.
+
 ### Added
 
 - **Disk image mode: ChromeOS Flex, FydeOS and other ready-made images.** These
@@ -673,7 +687,8 @@ so never point it at a drive whose contents matter.
 Thank you to [@flaviomartil](https://github.com/flaviomartil), the project's first
 external contributor.
 
-[Unreleased]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/hackinglabs-stack/install-os-in-usb/compare/v0.4.1...v0.4.2
