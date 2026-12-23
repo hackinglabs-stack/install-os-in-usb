@@ -12,13 +12,16 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo, Qt, QTranslator
-from PySide6.QtGui import QCloseEvent, QIcon, QPixmap
+from PySide6.QtGui import QCloseEvent, QColor, QIcon, QPalette, QPixmap, QResizeEvent
 from PySide6.QtWidgets import (
     QApplication,
+    QBoxLayout,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -28,6 +31,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -45,7 +50,10 @@ from install_os_in_usb.backends.base import (
 )
 from install_os_in_usb.core import disks, hostsettings, i18n, privileges, report
 from install_os_in_usb.core.i18n import format_decimal, translate
+from install_os_in_usb.gui.desktop import DriveArt, dark_palette, label, theme
 from install_os_in_usb.gui.worker import InstallWorker
+
+_VISIBLE_SERIAL_DIGITS = 4
 
 
 def confirm_word() -> str:
@@ -75,73 +83,356 @@ class MainWindow(QMainWindow):
                 version=__version__
             )
         )
-        self.resize(760, 620)
         self._worker: InstallWorker | None = None
-        # The ISO whose VM-mode note is already in the log, so switching
-        # modes back and forth does not repeat it.
         self._noted_iso = ""
-
-        root = QWidget()
-        layout = QVBoxLayout(root)
-        self.setCentralWidget(root)
-
-        layout.addWidget(self._build_beta_banner())
-        layout.addLayout(self._build_iso_row())
-        layout.addLayout(self._build_disk_row())
-        layout.addLayout(self._build_mode_row())
-        layout.addWidget(self._build_user_box())
-        layout.addWidget(self._build_advanced_box())
-        layout.addWidget(self._build_progress())
-        layout.addWidget(self._build_log(), 1)
-        layout.addLayout(self._build_action_row())
-
-        warning = QLabel(
-            translate("MainWindow", "\u26a0 The selected drive will be completely erased.")
-        )
-        warning.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(warning)
-
+        self._busy = False
+        self._launch = False
+        self._dark = dark_palette(self.palette())
+        self._build_desktop()
+        self._apply_theme()
         self._refresh_disks()
         hint = privileges.privilege_hint()
         if hint:
             self._log(hint)
+        self.resize(1120, 780)
 
-    # ------------------------------------------------------------------
-    # Layout
-    # ------------------------------------------------------------------
-    def _build_beta_banner(self) -> QLabel:
-        """State plainly, before anything else, that this is a beta.
-
-        The program erases a drive, so the user has to know what they are
-        trusting it with before they pick one - not afterwards, in a README
-        they may never open.
-        """
-        banner = QLabel(
+    def _build_desktop(self) -> None:
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("workspace")
+        self.scroll.setWidgetResizable(True)
+        self.setCentralWidget(self.scroll)
+        self.canvas = QWidget()
+        self.canvas.setObjectName("canvas")
+        self.scroll.setWidget(self.canvas)
+        outer = QVBoxLayout(self.canvas)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._build_header())
+        content = QWidget()
+        content.setMaximumWidth(1240)
+        body = QVBoxLayout(content)
+        body.setContentsMargins(24, 18, 24, 15)
+        body.setSpacing(12)
+        outer.addWidget(content)
+        outer.addStretch()
+        self.intro = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.heading = label(translate("MainWindow", "Prepare USB drive"), "heading")
+        self.intro.addWidget(self.heading, 1)
+        self.requirements_btn = QPushButton(translate("MainWindow", "Check requirements"))
+        self.requirements_btn.clicked.connect(self._show_requirements)
+        self.intro.addWidget(self.requirements_btn)
+        body.addLayout(self.intro)
+        self.beta_banner = label(
             translate(
                 "MainWindow",
-                "\u26a0  BETA VERSION {version} — software under development and testing.\n"
-                "So far only one drive made by this program (in virtual machine mode) "
-                "has been tried on a real PC: use only drives and data you can afford "
-                "to lose, and keep a backup.",
-            ).format(version=__version__)
+                "⚠  BETA VERSION {version} · Only use a drive you can afford to lose. "
+                "Always keep a backup.",
+            ).format(version=__version__),
+            "beta",
         )
-        banner.setWordWrap(True)
-        banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        banner.setStyleSheet(
-            "QLabel {"
-            " background-color: #8a6d00;"
-            " color: #ffffff;"
-            " border-radius: 4px;"
-            " padding: 8px;"
-            " font-weight: bold;"
-            "}"
-        )
-        self.beta_banner = banner
-        return banner
+        body.addWidget(self.beta_banner)
+        self.columns = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.columns.setSpacing(18)
+        self.form_card = self._build_form()
+        self.launch_card = self._build_launch()
+        self.launch_card.hide()
+        self.columns.addWidget(self.form_card, 3)
+        self.columns.addWidget(self.launch_card, 3)
+        self.columns.addWidget(self._build_summary(), 2)
+        body.addLayout(self.columns)
+        self.log_area = QWidget()
+        logs = QVBoxLayout(self.log_area)
+        logs.setContentsMargins(0, 0, 0, 0)
+        logs.addLayout(self._build_action_row())
+        logs.addWidget(self._build_log())
+        self.log.hide()
+        self.log_btn.toggled.connect(self.log.setVisible)
+        body.addWidget(self.log_area)
+        self.iso_edit.textChanged.connect(self._update_summary)
+        self.disk_combo.currentIndexChanged.connect(self._update_summary)
+        self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+        self._adapt_layout()
 
-    def _build_iso_row(self) -> QHBoxLayout:
+    def _build_header(self) -> QFrame:
+        header = QFrame()
+        header.setObjectName("header")
+        self.header_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, header)
+        self.header_layout.setContentsMargins(24, 12, 24, 12)
+        self.header_layout.setSpacing(8)
+        logo = label()
+        logo.setPixmap(application_icon().pixmap(36, 36))
+        brand = QHBoxLayout()
+        brand.addWidget(logo)
+        brand.addWidget(label("Install OS in USB", "brand", wrap=False))
+        brand.addStretch()
+        self.header_layout.addLayout(brand, 1)
+        nav = QHBoxLayout()
+        self.prepare_btn = QPushButton(translate("MainWindow", "Prepare drive"))
+        self.launch_btn = QPushButton(translate("MainWindow", "Start system"))
+        for button in (self.prepare_btn, self.launch_btn):
+            button.setObjectName("nav")
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            nav.addWidget(button)
+        self.prepare_btn.setChecked(True)
+        self.launch_btn.toggled.connect(self._show_launch)
+        self.header_layout.addLayout(nav)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        self.theme_btn = QPushButton()
+        self.theme_btn.clicked.connect(self._toggle_theme)
+        actions.addWidget(self.theme_btn)
+        self.header_layout.addLayout(actions, 1)
+        return header
+
+    def _adapt_layout(self) -> None:
+        # Stack the columns before a large font or small display clips the controls.
+        compact = self.width() < max(860, self.fontMetrics().averageCharWidth() * 105)
+        tiny = self.width() < max(610, self.fontMetrics().averageCharWidth() * 78)
+        row = QBoxLayout.Direction.LeftToRight
+        column = QBoxLayout.Direction.TopToBottom
+        self.columns.setDirection(column if compact else row)
+        self.header_layout.setDirection(column if tiny else row)
+        for index in (0, 2):
+            self.header_layout.setStretch(index, 0 if tiny else 1)
+        self.intro.setDirection(column if tiny else row)
+        for layout in (self.log_actions, self.source_row, self.drive_row):
+            layout.setDirection(column if tiny else row)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        self._adapt_layout()
+        super().resizeEvent(event)
+
+    def _toggle_theme(self) -> None:
+        self._dark = not self._dark
+        self._apply_theme()
+
+    def _apply_theme(self) -> None:
+        self.theme_btn.setText(
+            translate("MainWindow", "Light theme")
+            if self._dark
+            else translate("MainWindow", "Dark theme")
+        )
+        palette = QApplication.palette()
+        for role, dark, light in (
+            (QPalette.ColorRole.Window, "#192639", "#ffffff"),
+            (QPalette.ColorRole.Base, "#192639", "#ffffff"),
+            (QPalette.ColorRole.Button, "#203149", "#f4f7fc"),
+            (QPalette.ColorRole.Text, "#eff5ff", "#152741"),
+            (QPalette.ColorRole.WindowText, "#eff5ff", "#152741"),
+            (QPalette.ColorRole.ButtonText, "#eff5ff", "#152741"),
+            (QPalette.ColorRole.PlaceholderText, "#b3c5db", "#50647e"),
+        ):
+            palette.setColor(role, QColor(dark if self._dark else light))
+        self.setPalette(palette)
+        self.drive_art.dark = self._dark
+        self.drive_art.update()
+        self.setStyleSheet(theme(self._dark))
+
+    @staticmethod
+    def _card() -> tuple[QFrame, QVBoxLayout]:
+        frame = QFrame()
+        frame.setObjectName("card")
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+        return frame, layout
+
+    @staticmethod
+    def _rule() -> QFrame:
+        line = QFrame()
+        line.setObjectName("rule")
+        line.setFixedHeight(1)
+        return line
+
+    @staticmethod
+    def _step(number: int, title: str, target: QWidget) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.addWidget(QLabel(translate("MainWindow", "ISO file:")))
+        row.addWidget(label(str(number), "number", wrap=False))
+        heading = label(title, "title")
+        heading.setBuddy(target)
+        target.setAccessibleName(title)
+        row.addWidget(heading, 1)
+        return row
+
+    def _build_form(self) -> QFrame:
+        card, form = self._card()
+        self.source_row = self._build_iso_row()
+        form.addLayout(self._step(1, translate("MainWindow", "System image"), self.iso_edit))
+        form.addLayout(self.source_row)
+        form.addWidget(self._rule())
+        self.drive_row = self._build_disk_row()
+        disk_title = self._step(2, translate("MainWindow", "Target drive"), self.disk_combo)
+        self.count_label = label("", "muted", wrap=False)
+        disk_title.addWidget(self.count_label)
+        form.addLayout(disk_title)
+        form.addLayout(self.drive_row)
+        self.warning = label("", "notice")
+        form.addWidget(self.warning)
+        form.addWidget(self._rule())
+        method = self._build_mode_row()
+        form.addLayout(
+            self._step(3, translate("MainWindow", "Installation method"), self.mode_combo)
+        )
+        form.addLayout(method)
+        self.mode_hint = label("", "muted")
+        form.addWidget(self.mode_hint)
+        form.addWidget(self._build_user_box())
+        form.addWidget(self._build_advanced_box())
+        form.addStretch()
+        return card
+
+    def _build_launch(self) -> QFrame:
+        card, body = self._card()
+        body.addWidget(label(translate("MainWindow", "Boot from USB"), "model"))
+        body.addWidget(
+            label(
+                translate(
+                    "MainWindow",
+                    "On a compatible PC, save your work, restart and choose the prepared USB "
+                    "drive in the boot menu. Changes are written directly to the drive.",
+                )
+            )
+        )
+        body.addWidget(self._rule())
+        body.addWidget(label(translate("MainWindow", "Internal disk"), "model"))
+        body.addWidget(
+            label(
+                translate(
+                    "MainWindow",
+                    "A SATA or M.2 SSD prepared through a USB adapter can be fitted in the "
+                    "PC's SATA or M.2 slot: the UEFI firmware then starts it like any "
+                    "internal disk.",
+                )
+            )
+        )
+        body.addWidget(self._rule())
+        body.addWidget(label(translate("MainWindow", "Run in a window"), "model"))
+        body.addWidget(
+            label(
+                translate(
+                    "MainWindow",
+                    "In development. Opening the installed system and choosing Save or Discard "
+                    "is not available in this build.",
+                ),
+                "notice",
+            )
+        )
+        body.addWidget(
+            label(
+                translate(
+                    "MainWindow",
+                    "The virtual machine option under Prepare drive runs an installer. "
+                    "Using it to open an existing system could erase the drive.",
+                ),
+                "muted",
+            )
+        )
+        body.addStretch()
+        return card
+
+    def _show_launch(self, show: bool) -> None:
+        self._launch = show
+        self.heading.setText(
+            translate("MainWindow", "Start your system")
+            if show
+            else translate("MainWindow", "Prepare USB drive")
+        )
+        self.launch_card.setVisible(show)
+        for widget in (
+            self.form_card,
+            self.log_area,
+            self.requirements_btn,
+            self.review_box,
+            self.status_badge,
+        ):
+            widget.setVisible(not show)
+        self.boot_hint.setVisible(show)
+        if not show:
+            self._update_summary()
+        self.summary_title.setText(
+            translate("MainWindow", "Portable system")
+            if show
+            else translate("MainWindow", "Summary")
+        )
+        self.scroll.verticalScrollBar().setValue(0)
+
+    def _build_summary(self) -> QFrame:
+        card, layout = self._card()
+        title = QHBoxLayout()
+        self.summary_title = label(translate("MainWindow", "Summary"), "title")
+        title.addWidget(self.summary_title, 1)
+        self.status_badge = label("", "selected")
+        title.addWidget(self.status_badge)
+        layout.addLayout(title)
+        self.drive_art = DriveArt()
+        layout.addWidget(self.drive_art)
+        self.boot_hint = label(
+            translate(
+                "MainWindow",
+                "This page only explains startup options. It does not open or modify a drive.",
+            ),
+            "muted",
+        )
+        self.boot_hint.hide()
+        layout.addWidget(self.boot_hint)
+        self.review_box = QWidget()
+        summary = QVBoxLayout(self.review_box)
+        summary.setContentsMargins(0, 0, 0, 0)
+        summary.setSpacing(9)
+        self.drive_model = label("", "model")
+        self.drive_detail = label("", "muted")
+        summary.addWidget(self.drive_model)
+        summary.addWidget(self.drive_detail)
+        self.capacity = self._build_progress()
+        self.capacity.setAccessibleName(translate("MainWindow", "Required drive capacity"))
+        summary.addWidget(self.capacity)
+        self.space = label("", "muted")
+        summary.addWidget(self.space)
+        summary.addWidget(self._rule())
+        self.source_name = label()
+        self.source_name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.source_name.setMinimumWidth(1)
+        self.source_name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.method_name = label()
+        for name, value in (
+            (translate("MainWindow", "Image"), self.source_name),
+            (translate("MainWindow", "Method"), self.method_name),
+        ):
+            row = QHBoxLayout()
+            row.addWidget(label(name, "muted", wrap=False))
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(value, 1)
+            summary.addLayout(row)
+        self._build_install_actions(summary)
+        layout.addWidget(self.review_box)
+        layout.addStretch()
+        return card
+
+    def _build_install_actions(self, summary: QVBoxLayout) -> None:
+        self.stage = label("", "title")
+        self.progress = self._build_progress()
+        self.progress.setAccessibleName(translate("MainWindow", "Installation progress"))
+        self.stage.hide()
+        self.progress.hide()
+        summary.addWidget(self.stage)
+        summary.addWidget(self.progress)
+        self.start_btn = QPushButton(translate("MainWindow", "Review and confirm"))
+        self.start_btn.setObjectName("primary")
+        self.start_btn.clicked.connect(self._start)
+        self.cancel_btn = QPushButton(translate("MainWindow", "Cancel"))
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.hide()
+        self.cancel_btn.clicked.connect(self._cancel)
+        self.caption = label("", "muted")
+        self.caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        summary.addSpacing(4)
+        summary.addWidget(self.start_btn)
+        summary.addWidget(self.cancel_btn)
+        summary.addWidget(self.caption)
+
+    def _build_iso_row(self) -> QBoxLayout:
+        row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.iso_edit = QLineEdit()
         self.iso_edit.setPlaceholderText(translate("MainWindow", "Select an .iso file"))
         row.addWidget(self.iso_edit, 1)
@@ -150,10 +441,12 @@ class MainWindow(QMainWindow):
         row.addWidget(self.iso_btn)
         return row
 
-    def _build_disk_row(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.addWidget(QLabel(translate("MainWindow", "USB drive:")))
+    def _build_disk_row(self) -> QBoxLayout:
+        row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.disk_combo = QComboBox()
+        self.disk_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         row.addWidget(self.disk_combo, 1)
         self.refresh_btn = QPushButton(translate("MainWindow", "Refresh"))
         self.refresh_btn.clicked.connect(self._refresh_disks)
@@ -162,8 +455,10 @@ class MainWindow(QMainWindow):
 
     def _build_mode_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.addWidget(QLabel(translate("MainWindow", "Mode:")))
         self.mode_combo = QComboBox()
+        self.mode_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.mode_combo.addItem(
             translate("MainWindow", "Virtual machine (any ISO)"), InstallMode.VM.value
         )
@@ -176,12 +471,9 @@ class MainWindow(QMainWindow):
             InstallMode.WINDOWS_OFFLINE.value,
         )
         self.mode_combo.addItem(
-            translate(
-                "MainWindow", "Disk image as it is (.bin, .img: ChromeOS Flex, FydeOS…)"
-            ),
+            translate("MainWindow", "Disk image as it is (.bin, .img: ChromeOS Flex, FydeOS…)"),
             InstallMode.IMAGE.value,
         )
-        self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
         row.addWidget(self.mode_combo, 1)
         return row
 
@@ -194,6 +486,7 @@ class MainWindow(QMainWindow):
         """
         self.user_box = QGroupBox(translate("MainWindow", "Settings for the installed system"))
         form = QFormLayout(self.user_box)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.full_name_edit = QLineEdit()
         # An example of a full name and of the user name that goes with it.
         self.full_name_edit.setPlaceholderText(translate("MainWindow", "John Smith"))
@@ -213,11 +506,17 @@ class MainWindow(QMainWindow):
         )
         form.addRow(translate("MainWindow", "Computer name:"), self.hostname_edit)
         self.locale_combo = QComboBox()
+        self.locale_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.locale_combo.setEditable(True)
         self.locale_combo.addItems(OFFERED_LOCALES)
         self._start_from(self.locale_combo, hostsettings.locale_name())
         form.addRow(translate("MainWindow", "System language:"), self.locale_combo)
         self.timezone_combo = QComboBox()
+        self.timezone_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.timezone_combo.setEditable(True)
         self.timezone_combo.addItems(OFFERED_TIME_ZONES)
         self._start_from(self.timezone_combo, hostsettings.time_zone())
@@ -251,7 +550,12 @@ class MainWindow(QMainWindow):
         self.advanced_box = QGroupBox(translate("MainWindow", "Advanced options"))
         self.advanced_box.setCheckable(True)
         self.advanced_box.setChecked(False)
-        form = QFormLayout(self.advanced_box)
+        self.advanced_fields = QWidget()
+        QVBoxLayout(self.advanced_box).addWidget(self.advanced_fields)
+        self.advanced_fields.hide()
+        self.advanced_box.toggled.connect(self.advanced_fields.setVisible)
+        form = QFormLayout(self.advanced_fields)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.memory_spin = QSpinBox()
         self.memory_spin.setRange(vm.MIN_MEMORY_MB, vm.MAX_MEMORY_MB)
         self.memory_spin.setSingleStep(1024)
@@ -283,36 +587,169 @@ class MainWindow(QMainWindow):
         form.addRow(self.verbose_check)
         return self.advanced_box
 
-    def _build_progress(self) -> QProgressBar:
-        self.progress = QProgressBar()
-        self.progress.setValue(0)
-        return self.progress
+    @staticmethod
+    def _build_progress() -> QProgressBar:
+        bar = QProgressBar()
+        bar.setTextVisible(False)
+        bar.setFixedHeight(8)
+        bar.setValue(0)
+        return bar
 
     def _build_log(self) -> QPlainTextEdit:
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
+        self.log.setAccessibleName(translate("MainWindow", "Activity log"))
+        self.log.setMinimumHeight(155)
         return self.log
 
-    def _build_action_row(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        self.requirements_btn = QPushButton(translate("MainWindow", "Check requirements"))
-        self.requirements_btn.clicked.connect(self._show_requirements)
-        row.addWidget(self.requirements_btn)
+    def _build_action_row(self) -> QBoxLayout:
+        self.log_actions = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.log_btn = QPushButton(translate("MainWindow", "Activity log"))
+        self.log_btn.setCheckable(True)
+        self.log_btn.setObjectName("nav")
+        self.log_actions.addWidget(self.log_btn)
+        self.log_actions.addStretch()
         self.save_log_btn = QPushButton(translate("MainWindow", "Save log…"))
         self.save_log_btn.setToolTip(
             translate("MainWindow", "Saves the log to a file to attach to a bug report.")
         )
         self.save_log_btn.clicked.connect(self._save_log)
-        row.addWidget(self.save_log_btn)
-        row.addStretch(1)
-        self.cancel_btn = QPushButton(translate("MainWindow", "Cancel"))
-        self.cancel_btn.setEnabled(False)
-        self.cancel_btn.clicked.connect(self._cancel)
-        row.addWidget(self.cancel_btn)
-        self.start_btn = QPushButton(translate("MainWindow", "Start installation"))
-        self.start_btn.clicked.connect(self._start)
-        row.addWidget(self.start_btn)
-        return row
+        self.log_actions.addWidget(self.save_log_btn)
+        return self.log_actions
+
+    def _update_summary(self) -> None:
+        """Show cheap estimates here. Full backend validation still runs before review."""
+        mode = InstallMode(self.mode_combo.currentData())
+        disk = self.selected_disk()
+        path = self.iso_edit.text().strip()
+        self.iso_edit.setToolTip(path)
+        self.iso_edit.setPlaceholderText(
+            translate("MainWindow", "Choose a disk image")
+            if mode is InstallMode.IMAGE
+            else translate("MainWindow", "Select an .iso file")
+        )
+        self.mode_combo.setToolTip(self.mode_combo.currentText())
+        self.source_name.setText(Path(path).name if path else "—")
+        self.source_name.setToolTip(path)
+        self.method_name.setText(
+            {
+                InstallMode.VM: "QEMU",
+                InstallMode.LINUX_OFFLINE: "Debian / Ubuntu",
+                InstallMode.WINDOWS_OFFLINE: "Windows",
+                InstallMode.IMAGE: translate("MainWindow", "Disk image"),
+            }[mode]
+        )
+        problem = registry.host_problem(mode)
+        self.mode_hint.setText(problem or self._mode_help(mode))
+        self._show_drive(disk)
+        self.start_btn.setEnabled(False)
+        self.capacity.setValue(0)
+        self.space.setText(translate("MainWindow", "Choose an image to estimate space."))
+        try:
+            size = os.path.getsize(path) if path and os.path.isfile(path) else None
+        except (OSError, ValueError):
+            size = None
+        if size is None:
+            self.caption.setText(
+                translate("MainWindow", "File not found.")
+                if path
+                else translate("MainWindow", "Choose a system image.")
+            )
+            return
+        if not self._show_space(path, size, mode, disk):
+            self.caption.setText(translate("MainWindow", "Choose a larger drive."))
+        elif not disk:
+            self.caption.setText(translate("MainWindow", "Select the target USB drive."))
+        elif problem:
+            self.caption.setText(translate("MainWindow", "Check the installation method."))
+        else:
+            self.start_btn.setEnabled(not self._busy)
+            self.caption.setText(translate("MainWindow", "Reviewing does not write to the drive."))
+
+    @staticmethod
+    def _mode_help(mode: InstallMode) -> str:
+        if mode is InstallMode.VM:
+            return translate("MainWindow", "Run the ISO installer in a virtual machine.")
+        if mode is InstallMode.IMAGE:
+            return translate(
+                "MainWindow", "Write the disk image directly, including its partitions."
+            )
+        return translate("MainWindow", "Set up the account below before installing.")
+
+    def _show_drive(self, disk: disks.Disk | None) -> None:
+        self.warning.setVisible(disk is not None)
+        self.status_badge.setVisible(bool(disk) and not self._launch)
+        if not disk:
+            self.drive_model.setText(translate("MainWindow", "No drive selected"))
+            self.drive_detail.setText(translate("MainWindow", "Select the target USB drive."))
+            return
+        self.status_badge.setText(translate("MainWindow", "Selected"))
+        self.drive_model.setText(disk.model or disk.device)
+        size = disks.format_gb(disk.identity().size_bytes)
+        suffix = self._serial_suffix(disk)
+        serial = f"  ·  {suffix}" if suffix else ""
+        self.drive_detail.setText(f"{size} GB  ·  {disk.device}{serial}")
+        self.warning.setText(
+            translate(
+                "MainWindow", "⚠ All data on {model} ({device}, {size} GB) will be erased."
+            ).format(model=disk.model or disk.device, device=disk.device, size=size)
+        )
+
+    @staticmethod
+    def _serial_suffix(disk: disks.Disk) -> str:
+        if len(disk.serial) <= _VISIBLE_SERIAL_DIGITS:
+            return ""
+        return f"•••• {disk.serial[-_VISIBLE_SERIAL_DIGITS:]}"
+
+    def _show_space(self, path: str, size: int, mode: InstallMode, disk: disks.Disk | None) -> bool:
+        """Never treat the size of a compressed file as its expanded size.
+
+        A disk image packed in a .zip or .xz says how large it is unpacked
+        (image_writer reads it from the archive's directory or index, without
+        unpacking); only a .gz does not.  Every line is a whole message, so
+        each language can word "not enough space" its own way.
+        """
+        image = mode is InstallMode.IMAGE
+        if image:
+            try:
+                needed = image_writer.image_size(path)
+            except BackendError:
+                needed = None
+            if needed is None:
+                self.space.setText(
+                    translate(
+                        "MainWindow",
+                        "The compressed file size does not tell us the space required.",
+                    )
+                )
+                return True
+        else:
+            needed = disks.required_disk_bytes(size, mode)
+        shown = (
+            format_decimal(needed / disks.GB, 2)
+            if image
+            else str(disks.required_label_gb(size, mode))
+        )
+        available = disk.identity().size_bytes if disk else 0
+        fits = available <= 0 or needed <= available
+        if image:
+            text = (
+                translate("MainWindow", "Image size · {size} GB")
+                if fits
+                else translate("MainWindow", "Not enough space. Image size · {size} GB")
+            )
+        else:
+            text = (
+                translate("MainWindow", "Minimum drive size · {size} GB")
+                if fits
+                else translate("MainWindow", "Not enough space. Minimum drive size · {size} GB")
+            )
+        self.space.setText(text.format(size=shown))
+        if available > 0:
+            self.capacity.setValue(min(100, round(100 * needed / available)))
+        if not fits:
+            self.status_badge.hide()
+        return fits
 
     # ------------------------------------------------------------------
     # State helpers
@@ -369,9 +806,7 @@ class MainWindow(QMainWindow):
             user=self.build_user_settings(mode),
             expected_disk=disk.identity(),
             windows_edition=(
-                self.edition_edit.text().strip()
-                if mode is InstallMode.WINDOWS_OFFLINE
-                else ""
+                self.edition_edit.text().strip() if mode is InstallMode.WINDOWS_OFFLINE else ""
             ),
         )
 
@@ -437,6 +872,7 @@ class MainWindow(QMainWindow):
                 registry.backend_for(mode)
             except BackendError as exc:
                 self._log(str(exc))
+        self._update_summary()
         self._log_iso_note()
 
     def _log_iso_note(self) -> None:
@@ -453,6 +889,7 @@ class MainWindow(QMainWindow):
             return
         note = vm.linux_portability_note(iso)
         if note:
+            self.log_btn.setChecked(True)
             self._noted_iso = iso
             self._log(note)
 
@@ -493,8 +930,12 @@ class MainWindow(QMainWindow):
         return _file_filter(translate("MainWindow", "ISO images"), "*.iso")
 
     def _refresh_disks(self) -> None:
+        self._list_drives(disks.list_removable_disks())
+
+    def _list_drives(self, found: list[disks.Disk]) -> None:
         self.disk_combo.clear()
-        found = disks.list_removable_disks()
+        self.disk_combo.setPlaceholderText(translate("MainWindow", "Choose a USB drive"))
+        self.count_label.setText(translate("MainWindow", "{count} USB").format(count=len(found)))
         if not found:
             self.disk_combo.addItem(translate("MainWindow", "No USB drive found"), None)
             self._log(
@@ -502,18 +943,19 @@ class MainWindow(QMainWindow):
                     "MainWindow", 'No USB drive found. Plug in the drive and press "Refresh".'
                 )
             )
-            return
-        for d in found:
-            # Device, model and size: no words to translate.
-            size = format_decimal(d.size_gb, 1)
-            self.disk_combo.addItem(f"{d.device}  —  {d.model}  ({size} GB)", d)
-        # One drive is a sentence of its own: "Rilevati 1 dischi" is not Italian.
-        if len(found) == 1:
-            self._log(translate("MainWindow", "1 USB drive found."))
         else:
-            self._log(
-                translate("MainWindow", "USB drives found: {count}.").format(count=len(found))
-            )
+            for d in found:
+                size = format_decimal(d.size_gb, 1)
+                self.disk_combo.addItem(f"{d.model}  ·  {size} GB  ·  {d.device}", d)
+            # Never implicitly choose a drive, including after a refresh.
+            self.disk_combo.setCurrentIndex(-1)
+            if len(found) == 1:
+                self._log(translate("MainWindow", "1 USB drive found."))
+            else:
+                self._log(
+                    translate("MainWindow", "USB drives found: {count}.").format(count=len(found))
+                )
+        self._update_summary()
 
     def _show_requirements(self) -> None:
         mode = InstallMode(self.mode_combo.currentData())
@@ -595,29 +1037,34 @@ class MainWindow(QMainWindow):
         language; capitals do not matter.
         """
         word = confirm_word()
-        text, ok = QInputDialogCompat.get_text(
-            self,
-            translate("MainWindow", "Confirm erase"),
-            translate(
-                "MainWindow",
-                "The drive {device} ({model}, {size} GB) will be completely erased "
-                "and all its data will be lost.\n\n"
-                "Type {word} to continue:",
-            ).format(
-                device=disk.device,
-                model=disk.model,
-                size=format_decimal(disk.size_gb, 1),
-                word=word,
-            ),
+        # Keep the masked identifier visible on the final confirmation, too.
+        prompt = translate(
+            "MainWindow",
+            "The drive {device} ({model}, {size} GB) will be completely erased "
+            "and all its data will be lost.\n\n"
+            "Type {word} to continue:",
+        ).format(
+            device=disk.device,
+            model=disk.model,
+            size=format_decimal(disk.size_gb, 1),
+            word=word,
         )
+        suffix = self._serial_suffix(disk)
+        if suffix:
+            prompt = (
+                translate("MainWindow", "Drive identifier · {serial}").format(serial=suffix)
+                + "\n\n"
+                + prompt
+            )
+        text, ok = EraseDialog.get_text(self, translate("MainWindow", "Confirm erase"), prompt)
         return ok and text.strip().upper() == word.strip().upper()
 
     def _start(self) -> None:
-        if self.running:
+        if self.running or self._launch or self._busy:
             return
         try:
             request = self.build_request()
-        except BackendError as exc:
+        except (BackendError, OSError) as exc:
             QMessageBox.warning(self, translate("MainWindow", "Missing information"), str(exc))
             return
         disk = self.selected_disk()
@@ -625,10 +1072,26 @@ class MainWindow(QMainWindow):
             self._log(translate("MainWindow", "Installation cancelled before it started."))
             return
 
+        # A device path can have been reused while the confirmation was open.
+        # Fail closed even if a previously known serial can no longer be read.
+        found = disks.list_removable_disks()
+        actual = disks.find_disk(disk.device, found)
+        if (
+            actual is None
+            or actual.identity() != request.expected_disk
+            or self.selected_disk() != disk
+        ):
+            self._list_drives(found)
+            message = translate(
+                "MainWindow", "Drive changed or disconnected. Choose the destination again."
+            )
+            self._log(message)
+            QMessageBox.warning(self, translate("MainWindow", "Drive changed"), message)
+            return
         self._set_running(True)
         self.progress.setValue(0)
         self._worker = InstallWorker(request)
-        self._worker.progress_changed.connect(self.progress.setValue)
+        self._worker.progress_changed.connect(self._show_progress)
         self._worker.message.connect(self._on_message)
         self._worker.finished_ok.connect(self._on_success)
         self._worker.failed.connect(self._on_failure)
@@ -651,6 +1114,12 @@ class MainWindow(QMainWindow):
             self._log(translate("MainWindow", "Cancellation requested…"))
             self._worker.cancel()
 
+    def _show_progress(self, percent: int) -> None:
+        self.progress.setValue(percent)
+        self.stage.setText(
+            translate("MainWindow", "Installation in progress · {percent}%").format(percent=percent)
+        )
+
     def _on_message(self, text: str) -> None:
         # The prefix the VM backend puts on QEMU's own output: never translated.
         if text.startswith("QEMU: ") and not self.verbose_check.isChecked():
@@ -659,16 +1128,29 @@ class MainWindow(QMainWindow):
 
     def _on_success(self, text: str) -> None:
         self.progress.setValue(100)
+        self.stage.setText(translate("MainWindow", "Completed"))
         self._log(text)
         QMessageBox.information(self, translate("MainWindow", "Completed"), text)
 
     def _on_failure(self, text: str) -> None:
+        self.stage.setText(translate("MainWindow", "Installation failed"))
         self._log(translate("MainWindow", "ERROR: {error}").format(error=text))
         QMessageBox.critical(self, translate("MainWindow", "Installation failed"), text)
 
     # ------------------------------------------------------------------
     def _set_running(self, running: bool) -> None:
-        self.start_btn.setEnabled(not running)
+        self._busy = running
+        self.launch_btn.setEnabled(not running)
+        self.requirements_btn.setEnabled(not running)
+        self.start_btn.setVisible(not running)
+        self.caption.setVisible(not running)
+        self.stage.setVisible(running)
+        self.progress.setVisible(running)
+        self.cancel_btn.setVisible(running)
+        if running:
+            self.log_btn.setChecked(True)
+            self._show_progress(0)
+        self._update_summary()
         self.cancel_btn.setEnabled(running)
         self.iso_btn.setEnabled(not running)
         self.iso_edit.setEnabled(not running)
@@ -698,20 +1180,80 @@ class MainWindow(QMainWindow):
         )
         if answer is QMessageBox.StandardButton.Yes and self._worker is not None:
             self._worker.cancel()
-            self._worker.wait(15000)
-            event.accept()
+            if self._worker.wait(15000):
+                event.accept()
+            else:
+                event.ignore()
         else:
             event.ignore()
 
 
-class QInputDialogCompat:
-    """Thin wrapper around ``QInputDialog`` so tests can replace it."""
+class EraseDialog:
+    """Explicit review dialog. Pressing Enter in the text field must never erase."""
 
-    @staticmethod
-    def get_text(parent: QWidget, title: str, label: str) -> tuple[str, bool]:
-        from PySide6.QtWidgets import QInputDialog
+    WIDTH = 470
+    MARGIN = 22
 
-        return QInputDialog.getText(parent, title, label)
+    @classmethod
+    def build(cls, parent: QWidget | None, title: str, text: str) -> QDialog:
+        """The dialog, sized so that the whole prompt is readable.
+
+        A word-wrapped label in a top-level window does not make the window
+        tall enough by itself: sized from its ``sizeHint()`` the prompt was cut
+        at the top and bottom, hiding the drive identifier and the word to
+        type.  The label's height for the dialog's width is set explicitly.
+        """
+        dialog = QDialog(parent)
+        dialog.setObjectName("confirmation")
+        dialog.setWindowTitle(title)
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(cls.MARGIN, cls.MARGIN, cls.MARGIN, cls.MARGIN)
+        layout.setSpacing(14)
+        prompt = QLabel()
+        prompt.setTextFormat(Qt.TextFormat.PlainText)
+        prompt.setText(text)
+        prompt.setObjectName("notice")
+        prompt.setWordWrap(True)
+        layout.addWidget(prompt)
+        entry = QLineEdit()
+        entry.setAccessibleName(title)
+        entry.setAccessibleDescription(text)
+        layout.addWidget(entry)
+        row = QHBoxLayout()
+        cancel = QPushButton(translate("MainWindow", "Cancel"))
+        cancel.clicked.connect(dialog.reject)
+        erase = QPushButton(translate("MainWindow", "Erase and install"))
+        erase.setObjectName("erase")
+        erase.setEnabled(False)
+        entry.textChanged.connect(
+            lambda t: erase.setEnabled(t.strip().upper() == confirm_word().strip().upper())
+        )
+        erase.clicked.connect(dialog.accept)
+        for button in (cancel, erase):
+            button.setAutoDefault(False)
+            button.setDefault(False)
+        row.addWidget(cancel)
+        row.addStretch()
+        row.addWidget(erase)
+        layout.addLayout(row)
+        # The style sheet (padding, font) has to be applied before the label
+        # can say how tall it needs to be.
+        dialog.ensurePolished()
+        prompt.ensurePolished()
+        prompt.setMinimumHeight(max(0, prompt.heightForWidth(cls.WIDTH - 2 * cls.MARGIN)))
+        dialog.setMinimumWidth(cls.WIDTH)
+        dialog.resize(cls.WIDTH, dialog.minimumSizeHint().height())
+        entry.setFocus()
+        return dialog
+
+    @classmethod
+    def get_text(cls, parent: QWidget, title: str, label: str) -> tuple[str, bool]:
+        dialog = cls.build(parent, title, label)
+        entry = dialog.findChild(QLineEdit)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        result = entry.text(), accepted
+        dialog.deleteLater()
+        return result
 
 
 def application_icon() -> QIcon:

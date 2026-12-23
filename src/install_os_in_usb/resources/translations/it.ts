@@ -27,20 +27,6 @@
         <translation>Install OS in USB {version} — BETA</translation>
     </message>
     <message>
-        <source>⚠ The selected drive will be completely erased.</source>
-        <translation>⚠ Il disco selezionato verrà cancellato completamente.</translation>
-    </message>
-    <message>
-        <source>⚠  BETA VERSION {version} — software under development and testing.
-So far only one drive made by this program (in virtual machine mode) has been tried on a real PC: use only drives and data you can afford to lose, and keep a backup.</source>
-        <translation>⚠  VERSIONE BETA {version} — software in sviluppo e in prova.
-Finora solo un disco prodotto da questo programma (in modalità macchina virtuale) è stato provato su un PC vero: usa solo dischi e dati che puoi permetterti di perdere, e tieni una copia di sicurezza.</translation>
-    </message>
-    <message>
-        <source>ISO file:</source>
-        <translation>File ISO:</translation>
-    </message>
-    <message>
         <source>Select an .iso file</source>
         <translation>Seleziona un file .iso</translation>
     </message>
@@ -49,16 +35,8 @@ Finora solo un disco prodotto da questo programma (in modalità macchina virtual
         <translation>Sfoglia…</translation>
     </message>
     <message>
-        <source>USB drive:</source>
-        <translation>Disco USB:</translation>
-    </message>
-    <message>
         <source>Refresh</source>
         <translation>Aggiorna</translation>
-    </message>
-    <message>
-        <source>Mode:</source>
-        <translation>Modalità:</translation>
     </message>
     <message>
         <source>Virtual machine (any ISO)</source>
@@ -165,16 +143,188 @@ Finora solo un disco prodotto da questo programma (in modalità macchina virtual
         <translation>Annulla</translation>
     </message>
     <message>
-        <source>Start installation</source>
-        <translation>Avvia installazione</translation>
-    </message>
-    <message>
         <source>Select an ISO file first.</source>
         <translation>Seleziona prima un file ISO.</translation>
     </message>
     <message>
         <source>Select the target USB drive.</source>
         <translation>Seleziona un disco USB di destinazione.</translation>
+    </message>
+    <message>
+        <source>Prepare USB drive</source>
+        <translation>Prepara il disco USB</translation>
+    </message>
+    <message>
+        <source>⚠  BETA VERSION {version} · Only use a drive you can afford to lose. Always keep a backup.</source>
+        <translation>⚠  VERSIONE BETA {version} · Usa solo dischi che puoi permetterti di perdere. Tieni una copia di sicurezza.</translation>
+    </message>
+    <message>
+        <source>Prepare drive</source>
+        <translation>Prepara disco</translation>
+    </message>
+    <message>
+        <source>Start system</source>
+        <translation>Avvia sistema</translation>
+    </message>
+    <message>
+        <source>Light theme</source>
+        <translation>Tema chiaro</translation>
+    </message>
+    <message>
+        <source>Dark theme</source>
+        <translation>Tema scuro</translation>
+    </message>
+    <message>
+        <source>System image</source>
+        <translation>Immagine di sistema</translation>
+    </message>
+    <message>
+        <source>Target drive</source>
+        <translation>Disco di destinazione</translation>
+    </message>
+    <message>
+        <source>Installation method</source>
+        <translation>Metodo di installazione</translation>
+    </message>
+    <message>
+        <source>Boot from USB</source>
+        <translation>Avvio da USB</translation>
+    </message>
+    <message>
+        <source>On a compatible PC, save your work, restart and choose the prepared USB drive in the boot menu. Changes are written directly to the drive.</source>
+        <translation>Su un PC compatibile, salva il lavoro, riavvia e scegli il disco USB preparato dal menu di avvio. Le modifiche vengono scritte direttamente sul disco.</translation>
+    </message>
+    <message>
+        <source>Internal disk</source>
+        <translation>Disco interno</translation>
+    </message>
+    <message>
+        <source>A SATA or M.2 SSD prepared through a USB adapter can be fitted in the PC&apos;s SATA or M.2 slot: the UEFI firmware then starts it like any internal disk.</source>
+        <translation>Un SSD SATA o M.2 preparato con un adattatore USB si può montare nello slot SATA o M.2 del PC: il firmware UEFI lo avvia come qualsiasi disco interno.</translation>
+    </message>
+    <message>
+        <source>Run in a window</source>
+        <translation>Avvio in finestra</translation>
+    </message>
+    <message>
+        <source>In development. Opening the installed system and choosing Save or Discard is not available in this build.</source>
+        <translation>In sviluppo. Questa versione non può aprire il sistema installato né offrire le scelte Salva e Scarta.</translation>
+    </message>
+    <message>
+        <source>The virtual machine option under Prepare drive runs an installer. Using it to open an existing system could erase the drive.</source>
+        <translation>La modalità Macchina virtuale in Prepara disco avvia un&apos;installazione e può cancellare il disco. Usala solo per creare un nuovo sistema.</translation>
+    </message>
+    <message>
+        <source>Start your system</source>
+        <translation>Avvia il tuo sistema</translation>
+    </message>
+    <message>
+        <source>Portable system</source>
+        <translation>Sistema portatile</translation>
+    </message>
+    <message>
+        <source>Summary</source>
+        <translation>Riepilogo</translation>
+    </message>
+    <message>
+        <source>This page only explains startup options. It does not open or modify a drive.</source>
+        <translation>Qui trovi le modalità di avvio previste per il tuo disco.</translation>
+    </message>
+    <message>
+        <source>Required drive capacity</source>
+        <translation>Spazio richiesto sul disco</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Immagine</translation>
+    </message>
+    <message>
+        <source>Method</source>
+        <translation>Metodo</translation>
+    </message>
+    <message>
+        <source>Installation progress</source>
+        <translation>Avanzamento installazione</translation>
+    </message>
+    <message>
+        <source>Review and confirm</source>
+        <translation>Rivedi e conferma</translation>
+    </message>
+    <message>
+        <source>Activity log</source>
+        <translation>Registro attività</translation>
+    </message>
+    <message>
+        <source>Choose a disk image</source>
+        <translation>Scegli un’immagine disco</translation>
+    </message>
+    <message>
+        <source>Disk image</source>
+        <translation>Immagine disco</translation>
+    </message>
+    <message>
+        <source>Choose an image to estimate space.</source>
+        <translation>Scegli un&apos;immagine per calcolare lo spazio richiesto.</translation>
+    </message>
+    <message>
+        <source>File not found.</source>
+        <translation>File non trovato.</translation>
+    </message>
+    <message>
+        <source>Choose a system image.</source>
+        <translation>Scegli un&apos;immagine di sistema.</translation>
+    </message>
+    <message>
+        <source>Choose a larger drive.</source>
+        <translation>Scegli un disco più capiente.</translation>
+    </message>
+    <message>
+        <source>Check the installation method.</source>
+        <translation>Controlla il metodo di installazione.</translation>
+    </message>
+    <message>
+        <source>Reviewing does not write to the drive.</source>
+        <translation>Puoi rivedere la destinazione prima di scrivere sul disco.</translation>
+    </message>
+    <message>
+        <source>Run the ISO installer in a virtual machine.</source>
+        <translation>Esegui il programma di installazione dalla ISO in una macchina virtuale.</translation>
+    </message>
+    <message>
+        <source>Write the disk image directly, including its partitions.</source>
+        <translation>Scrivi l&apos;immagine disco con tutte le sue partizioni.</translation>
+    </message>
+    <message>
+        <source>Set up the account below before installing.</source>
+        <translation>Configura l&apos;account qui sotto prima di installare.</translation>
+    </message>
+    <message>
+        <source>No drive selected</source>
+        <translation>Nessun disco selezionato</translation>
+    </message>
+    <message>
+        <source>Selected</source>
+        <translation>Selezionato</translation>
+    </message>
+    <message>
+        <source>⚠ All data on {model} ({device}, {size} GB) will be erased.</source>
+        <translation>⚠ Tutti i dati su {model} ({device}, {size} GB) verranno cancellati.</translation>
+    </message>
+    <message>
+        <source>The compressed file size does not tell us the space required.</source>
+        <translation>Lo spazio richiesto dipende dalla dimensione dell&apos;immagine dopo l&apos;estrazione.</translation>
+    </message>
+    <message>
+        <source>Image size · {size} GB</source>
+        <translation>Dimensione immagine · {size} GB</translation>
+    </message>
+    <message>
+        <source>Not enough space. Image size · {size} GB</source>
+        <translation>Spazio insufficiente. Dimensione immagine · {size} GB</translation>
+    </message>
+    <message>
+        <source>Minimum drive size · {size} GB</source>
+        <translation>Capacità minima · {size} GB</translation>
     </message>
     <message>
         <source>ISO file not found: {path}</source>
@@ -199,6 +349,14 @@ Finora solo un disco prodotto da questo programma (in modalità macchina virtual
     <message>
         <source>Disk images (ChromeOS Flex, FydeOS…)</source>
         <translation>Immagini disco (ChromeOS Flex, FydeOS…)</translation>
+    </message>
+    <message>
+        <source>Choose a USB drive</source>
+        <translation>Scegli un disco USB</translation>
+    </message>
+    <message>
+        <source>{count} USB</source>
+        <translation>{count} USB</translation>
     </message>
     <message>
         <source>No USB drive found</source>
@@ -227,6 +385,14 @@ Finora solo un disco prodotto da questo programma (in modalità macchina virtual
     <message>
         <source>This mode is not available yet.</source>
         <translation>Questa modalità non è ancora disponibile.</translation>
+    </message>
+    <message>
+        <source>Drive identifier · {serial}</source>
+        <translation>Identificatore del disco · {serial}</translation>
+    </message>
+    <message>
+        <source>Erase and install</source>
+        <translation>Cancella e installa</translation>
     </message>
     <message>
         <source>Settings for the installed system</source>
@@ -285,12 +451,24 @@ Type {word} to continue:</source>
 Scrivi {word} per continuare:</translation>
     </message>
     <message>
+        <source>Not enough space. Minimum drive size · {size} GB</source>
+        <translation>Spazio insufficiente. Capacità minima · {size} GB</translation>
+    </message>
+    <message>
         <source>Missing information</source>
         <translation>Dati mancanti</translation>
     </message>
     <message>
         <source>Installation cancelled before it started.</source>
         <translation>Installazione annullata prima dell&apos;avvio.</translation>
+    </message>
+    <message>
+        <source>Drive changed or disconnected. Choose the destination again.</source>
+        <translation>Il disco è cambiato o è stato scollegato. Scegli di nuovo la destinazione.</translation>
+    </message>
+    <message>
+        <source>Drive changed</source>
+        <translation>Disco cambiato</translation>
     </message>
     <message>
         <source>Cancel?</source>
@@ -303,6 +481,10 @@ Scrivi {word} per continuare:</translation>
     <message>
         <source>Cancellation requested…</source>
         <translation>Richiesta di annullamento inviata…</translation>
+    </message>
+    <message>
+        <source>Installation in progress · {percent}%</source>
+        <translation>Installazione in corso · {percent}%</translation>
     </message>
     <message>
         <source>Completed</source>

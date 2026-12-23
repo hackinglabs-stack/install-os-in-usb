@@ -224,15 +224,20 @@ work are tracked in [#78](https://github.com/hackinglabs-stack/install-os-in-usb
 
 ## Preview
 
-> Demo images rendered from the interface with simulated data.
+> Screenshots of the real window, rendered with simulated drives and a sample ISO
+> name: no drive was written.
 
-| Start: pick ISO and drive | Installation in progress (VM mode) |
+| Ready: image, drive and summary | Installation in progress (VM mode) |
 |---|---|
-| ![Start](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-1-avvio.png) | ![Installing](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-2-installazione.png) |
+| ![Ready](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-1-start.png) | ![Installing](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-2-installing.png) |
 
-| Installation finished | Offline Debian/Ubuntu mode: the account to create |
+| After the installation | Offline Debian/Ubuntu mode: the account to create |
 |---|---|
-| ![Finished](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-3-completata.png) | ![Offline mode](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-4-offline.png) |
+| ![Finished](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-3-finished.png) | ![Offline mode](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-4-offline.png) |
+
+| The confirmation before erasing | Dark theme |
+|---|---|
+| ![Confirmation](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-5-confirm.png) | ![Dark theme](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-6-dark-theme.png) |
 
 ## How it works
 
@@ -272,7 +277,7 @@ install-os-in-usb                # or: python -m install_os_in_usb
 
 This installs the program, **not** the system tools it drives. QEMU, the UEFI
 firmware and the rest of the list above still have to be installed separately;
-the **Controlla requisiti** button tells you what is missing. Self-contained
+the **Check requirements** button tells you what is missing. Self-contained
 packages — an AppImage, a `.deb` and a Windows installer — arrive with v0.4.
 
 ## Installation (from source, for development)
@@ -312,10 +317,10 @@ tests/                 # automated tests
 ## Using VM mode
 
 1. Install the requirements listed above.
-2. Start the program and press **Controlla requisiti** to check that QEMU and the
+2. Start the program and press **Check requirements** to check that QEMU and the
    UEFI firmware were found.
-3. Pick the ISO and the target drive, then press **Avvia installazione** and type
-   the confirmation word: everything on that drive is about to be destroyed.
+3. Pick the ISO and the target drive, then choose **Review and confirm**, type
+   the confirmation word and click **Erase and install**. All data on the drive will be erased.
 4. The installer of the chosen operating system opens in a QEMU window. Complete
    it as you would on a normal PC.
 5. Close the virtual machine when the installation has finished. The drive now
@@ -382,12 +387,12 @@ without it, the program tells you the exact command for the build you use
    account is created locked and nobody can log in.
 4. Pick the ISO (a Debian or Ubuntu **live** image, the kind that contains
    `casper/filesystem.squashfs` or `live/filesystem.squashfs`) and the drive, then
-   press **Avvia installazione** and type the confirmation word.
+   choose **Review and confirm**, type the confirmation word and click **Erase and install**.
 5. The drive is partitioned (GPT: an ESP plus an ext4 root), the system is
    extracted, the live layer is removed and a removable UEFI GRUB is installed, so
    the drive boots on machines it has never seen.
 
-Pressing **Controlla requisiti** reports this mode's own tools, not QEMU's: the
+Pressing **Check requirements** reports this mode's own tools, not QEMU's: the
 check follows whichever mode is selected.
 
 The bootloader is GRUB at the removable media path `EFI/BOOT/BOOTX64.EFI`, behind
@@ -408,10 +413,10 @@ From Linux, install Windows with VM mode.
    **Edizione di Windows** you can name the edition to install (Pro, Home,
    Education…); left empty, Pro is used when the ISO has it.
 3. Pick a Windows ISO downloaded from Microsoft (it contains `sources\install.wim`
-   or `sources\install.esd`) and the drive, then press **Avvia installazione** and
-   type the confirmation word. A drive of at least 32 GB is required; a USB SSD is
-   much faster, and some USB sticks that call themselves "removable" boot Windows
-   badly.
+   or `sources\install.esd`) and the drive, then choose **Review and confirm**, type
+   the confirmation word and click **Erase and install**. Windows requires at
+   least 32 GB. A USB SSD is much faster. Windows can struggle to boot from USB
+   sticks that report themselves as removable.
 4. The drive is partitioned (GPT: EFI, MSR, Windows), the edition is applied, then
    the answer file, the SAN policy and the boot files are written.
 5. On the first boot Windows prepares the devices and creates your account by

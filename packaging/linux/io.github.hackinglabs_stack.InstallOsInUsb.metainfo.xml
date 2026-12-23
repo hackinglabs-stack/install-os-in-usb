@@ -42,12 +42,16 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>Choosing the ISO and the drive</caption>
-      <image>https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-1-avvio.png</image>
+      <caption>Choosing the image and the drive, with a summary of what will happen</caption>
+      <image>https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-1-start.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The confirmation before the drive is erased</caption>
+      <image>https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-5-confirm.png</image>
     </screenshot>
     <screenshot>
       <caption>Offline Debian/Ubuntu mode: the account to create</caption>
-      <image>https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-4-offline.png</image>
+      <image>https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-4-offline.png</image>
     </screenshot>
   </screenshots>
 

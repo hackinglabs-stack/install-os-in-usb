@@ -233,15 +233,20 @@ Questa funzione non è ancora disponibile: lo studio e lo sviluppo sono seguiti 
 
 ## Anteprima
 
-> Immagini dimostrative generate dall'interfaccia con dati simulati.
+> Schermate della finestra vera, generate con dischi simulati e il nome di una ISO di
+> esempio: nessun disco è stato scritto.
 
-| Avvio: scelta ISO e disco | Installazione in corso (modalità VM) |
+| Pronto: immagine, disco e riepilogo | Installazione in corso (modalità VM) |
 |---|---|
-| ![Avvio](docs/img/anteprima-1-avvio.png) | ![Installazione](docs/img/anteprima-2-installazione.png) |
+| ![Pronto](docs/img/anteprima-1-avvio.png) | ![Installazione](docs/img/anteprima-2-installazione.png) |
 
-| Installazione completata | Modalità offline Debian/Ubuntu: l'account da creare |
+| A installazione finita | Modalità offline Debian/Ubuntu: l'account da creare |
 |---|---|
-| ![Completata](docs/img/anteprima-3-completata.png) | ![Modalità offline](docs/img/anteprima-4-offline.png) |
+| ![Finita](docs/img/anteprima-3-completata.png) | ![Modalità offline](docs/img/anteprima-4-offline.png) |
+
+| La conferma prima di cancellare | Tema scuro |
+|---|---|
+| ![Conferma](docs/img/anteprima-5-conferma.png) | ![Tema scuro](docs/img/anteprima-6-tema-scuro.png) |
 
 ## Come funziona
 
@@ -324,8 +329,9 @@ tests/                 # test automatici
 1. Installa i requisiti elencati qui sopra.
 2. Avvia il programma e premi **Controlla requisiti** per verificare che QEMU e il
    firmware UEFI siano stati trovati.
-3. Scegli la ISO e il disco di destinazione, premi **Avvia installazione** e scrivi
-   la parola di conferma: tutto ciò che si trova su quel disco sta per essere perso.
+3. Scegli la ISO e il disco di destinazione, premi **Rivedi e conferma**, scrivi
+   la parola richiesta e premi **Cancella e installa**. Tutti i dati sul disco
+   verranno cancellati.
 4. L'installatore del sistema scelto si apre in una finestra di QEMU. Completalo
    come faresti su un PC normale.
 5. Chiudi la macchina virtuale a installazione finita. Il disco ora si avvia su
@@ -395,7 +401,7 @@ oppure `sudo -E install-os-in-usb`).
    l'account verrebbe creato bloccato e nessuno potrebbe accedere.
 4. Scegli la ISO (un'immagine **live** di Debian o Ubuntu, quelle che contengono
    `casper/filesystem.squashfs` oppure `live/filesystem.squashfs`) e il disco, poi
-   premi **Avvia installazione** e scrivi la parola di conferma.
+   premi **Rivedi e conferma**, scrivi la parola richiesta e premi **Cancella e installa**.
 5. Il disco viene partizionato (GPT: una ESP più una radice ext4), il sistema viene
    estratto, il livello live viene rimosso e viene installato un GRUB UEFI
    rimovibile, così il disco si avvia anche su computer che non ha mai visto.
@@ -422,9 +428,10 @@ fa sempre. Da Linux, installa Windows con la modalità macchina virtuale.
    fuso orario. In **Edizione di Windows** puoi indicare l'edizione da installare
    (Pro, Home, Education…); se resta vuoto si usa Pro, quando la ISO ce l'ha.
 3. Scegli una ISO di Windows scaricata da Microsoft (contiene `sources\install.wim`
-   oppure `sources\install.esd`) e il disco, premi **Avvia installazione** e scrivi
-   la parola di conferma. Serve un disco di almeno 32 GB; un SSD USB è molto più
-   veloce, e alcune chiavette che si dichiarano «rimovibili» avviano Windows male.
+   oppure `sources\install.esd`) e il disco, premi **Rivedi e conferma**, scrivi
+   la parola richiesta e premi **Cancella e installa**. Windows richiede almeno
+   32 GB. Un SSD USB è molto più veloce. Alcune chiavette che si dichiarano
+   «rimovibili» possono dare problemi all'avvio.
 4. Il disco viene partizionato (GPT: EFI, MSR, Windows), l'edizione viene applicata,
    poi vengono scritti il file di risposte, la SAN policy e i file di avvio.
 5. Al primo avvio Windows prepara i dispositivi e crea il tuo account da solo: ci
