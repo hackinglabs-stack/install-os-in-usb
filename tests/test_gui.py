@@ -990,3 +990,53 @@ def test_the_file_dialog_opens_on_images_in_image_mode(window):
     assert "*.bin" in window._preferred_filter()
     select_mode(window, InstallMode.VM)
     assert window._preferred_filter().endswith("(*.iso)")
+
+
+# ----------------------------------------------------------------------
+# Review of the redesign (#84)
+# ----------------------------------------------------------------------
+def test_the_erase_prompt_is_never_cut(qapp):
+    # The prompt carries the drive identifier and the word to type: sized
+    # from sizeHint() alone, its first and last lines were clipped.
+    prompt = (
+        "Identificatore del disco · •••• 3456\n\n"
+        "Il disco /dev/sdb (Samsung T7, 500,1 GB) verrà cancellato completamente "
+        "e tutti i dati andranno persi.\n\nScrivi CANCELLA per continuare:"
+    )
+    window = gui_app.MainWindow()
+    try:
+        dialog = gui_app.EraseDialog.build(window, "Conferma cancellazione", prompt)
+        dialog.show()
+        qapp.processEvents()
+        from PySide6.QtWidgets import QLabel
+
+        label = dialog.findChild(QLabel)
+        assert label.text() == prompt
+        assert label.height() >= label.heightForWidth(label.width())
+        dialog.reject()
+    finally:
+        window.close()
+
+
+def test_a_zipped_image_is_measured_unpacked(window, tmp_path):
+    import zipfile
+
+    image = tmp_path / "chromeos_flex.bin.zip"
+    with zipfile.ZipFile(image, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("chromeos_flex.bin", b"\0" * 3_000_000)
+    small = Disk(device="/dev/sdz", model="Tiny", size_gb=0.002, removable=True,
+                 size_bytes=2_000_000)
+    select_mode(window, InstallMode.IMAGE)
+    window.iso_edit.setText(str(image))
+    use_disk(window, small)
+    # 3 MB unpacked on a 2 MB drive: refused before review, not waved through
+    # because the zip itself is smaller.
+    assert window.space.text().startswith("Spazio insufficiente.")
+    assert not window.start_btn.isEnabled()
+
+
+def test_the_launch_page_also_explains_the_internal_disk(window):
+    from PySide6.QtWidgets import QLabel
+
+    texts = [w.text() for w in window.launch_card.findChildren(QLabel)]
+    assert "Disco interno" in texts

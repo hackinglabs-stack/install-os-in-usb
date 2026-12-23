@@ -69,7 +69,8 @@ def theme(dark: bool) -> str:
     QPushButton#primary {{ background: #185bcf; border-color: #185bcf; color: white;
         min-height: 26px; font-weight: 700; }}
     QPushButton#primary:hover {{ background: #104aa6; }}
-    QPushButton#erase {{ background: #b42935; border-color: #b42935; color: white; }}
+    QPushButton#erase {{ background: #b42935; border-color: #b42935; color: white;
+        min-height: 26px; font-weight: 700; }}
     QPushButton#erase:hover {{ background: #91212b; }}
     QPushButton:disabled, QPushButton#primary:disabled, QPushButton#erase:disabled,
     QLineEdit:disabled, QComboBox:disabled {{ background: {soft}; color: {muted};

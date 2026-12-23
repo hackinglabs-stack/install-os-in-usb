@@ -295,6 +295,18 @@ class MainWindow(QMainWindow):
             )
         )
         body.addWidget(self._rule())
+        body.addWidget(label(translate("MainWindow", "Internal disk"), "model"))
+        body.addWidget(
+            label(
+                translate(
+                    "MainWindow",
+                    "A SATA or M.2 SSD prepared through a USB adapter can be fitted in the "
+                    "PC's SATA or M.2 slot: the UEFI firmware then starts it like any "
+                    "internal disk.",
+                )
+            )
+        )
+        body.addWidget(self._rule())
         body.addWidget(label(translate("MainWindow", "Run in a window"), "model"))
         body.addWidget(
             label(
@@ -690,9 +702,20 @@ class MainWindow(QMainWindow):
         return f"•••• {disk.serial[-_VISIBLE_SERIAL_DIGITS:]}"
 
     def _show_space(self, path: str, size: int, mode: InstallMode, disk: disks.Disk | None) -> bool:
-        """Never treat the size of a compressed file as its expanded size."""
-        if mode is InstallMode.IMAGE:
-            if Path(path).suffix.lower() in image_writer.PACKED_SUFFIXES:
+        """Never treat the size of a compressed file as its expanded size.
+
+        A disk image packed in a .zip or .xz says how large it is unpacked
+        (image_writer reads it from the archive's directory or index, without
+        unpacking); only a .gz does not.  Every line is a whole message, so
+        each language can word "not enough space" its own way.
+        """
+        image = mode is InstallMode.IMAGE
+        if image:
+            try:
+                needed = image_writer.image_size(path)
+            except BackendError:
+                needed = None
+            if needed is None:
                 self.space.setText(
                     translate(
                         "MainWindow",
@@ -700,29 +723,33 @@ class MainWindow(QMainWindow):
                     )
                 )
                 return True
-            needed = size
-            self.space.setText(
-                translate("MainWindow", "Image size · {size} GB").format(
-                    size=format_decimal(needed / disks.GB, 2)
-                )
-            )
         else:
             needed = disks.required_disk_bytes(size, mode)
-            self.space.setText(
-                translate("MainWindow", "Minimum drive size · {size} GB").format(
-                    size=disks.required_label_gb(size, mode)
-                )
-            )
+        shown = (
+            format_decimal(needed / disks.GB, 2)
+            if image
+            else str(disks.required_label_gb(size, mode))
+        )
         available = disk.identity().size_bytes if disk else 0
+        fits = available <= 0 or needed <= available
+        if image:
+            text = (
+                translate("MainWindow", "Image size · {size} GB")
+                if fits
+                else translate("MainWindow", "Not enough space. Image size · {size} GB")
+            )
+        else:
+            text = (
+                translate("MainWindow", "Minimum drive size · {size} GB")
+                if fits
+                else translate("MainWindow", "Not enough space. Minimum drive size · {size} GB")
+            )
+        self.space.setText(text.format(size=shown))
         if available > 0:
             self.capacity.setValue(min(100, round(100 * needed / available)))
-            if needed > available:
-                self.status_badge.hide()
-                self.space.setText(
-                    translate("MainWindow", "Not enough space. ") + self.space.text()
-                )
-                return False
-        return True
+        if not fits:
+            self.status_badge.hide()
+        return fits
 
     # ------------------------------------------------------------------
     # State helpers
@@ -1164,23 +1191,33 @@ class MainWindow(QMainWindow):
 class EraseDialog:
     """Explicit review dialog. Pressing Enter in the text field must never erase."""
 
-    @staticmethod
-    def get_text(parent: QWidget, title: str, label: str) -> tuple[str, bool]:
+    WIDTH = 470
+    MARGIN = 22
+
+    @classmethod
+    def build(cls, parent: QWidget | None, title: str, text: str) -> QDialog:
+        """The dialog, sized so that the whole prompt is readable.
+
+        A word-wrapped label in a top-level window does not make the window
+        tall enough by itself: sized from its ``sizeHint()`` the prompt was cut
+        at the top and bottom, hiding the drive identifier and the word to
+        type.  The label's height for the dialog's width is set explicitly.
+        """
         dialog = QDialog(parent)
         dialog.setObjectName("confirmation")
         dialog.setWindowTitle(title)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(22, 22, 22, 22)
+        layout.setContentsMargins(cls.MARGIN, cls.MARGIN, cls.MARGIN, cls.MARGIN)
         layout.setSpacing(14)
         prompt = QLabel()
         prompt.setTextFormat(Qt.TextFormat.PlainText)
-        prompt.setText(label)
+        prompt.setText(text)
         prompt.setObjectName("notice")
         prompt.setWordWrap(True)
         layout.addWidget(prompt)
         entry = QLineEdit()
         entry.setAccessibleName(title)
-        entry.setAccessibleDescription(label)
+        entry.setAccessibleDescription(text)
         layout.addWidget(entry)
         row = QHBoxLayout()
         cancel = QPushButton(translate("MainWindow", "Cancel"))
@@ -1199,8 +1236,20 @@ class EraseDialog:
         row.addStretch()
         row.addWidget(erase)
         layout.addLayout(row)
-        dialog.resize(470, dialog.sizeHint().height())
+        # The style sheet (padding, font) has to be applied before the label
+        # can say how tall it needs to be.
+        dialog.ensurePolished()
+        prompt.ensurePolished()
+        prompt.setMinimumHeight(max(0, prompt.heightForWidth(cls.WIDTH - 2 * cls.MARGIN)))
+        dialog.setMinimumWidth(cls.WIDTH)
+        dialog.resize(cls.WIDTH, dialog.minimumSizeHint().height())
         entry.setFocus()
+        return dialog
+
+    @classmethod
+    def get_text(cls, parent: QWidget, title: str, label: str) -> tuple[str, bool]:
+        dialog = cls.build(parent, title, label)
+        entry = dialog.findChild(QLineEdit)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         result = entry.text(), accepted
         dialog.deleteLater()

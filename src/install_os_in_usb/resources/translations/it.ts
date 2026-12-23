@@ -195,6 +195,14 @@
         <translation>Su un PC compatibile, salva il lavoro, riavvia e scegli il disco USB preparato dal menu di avvio. Le modifiche vengono scritte direttamente sul disco.</translation>
     </message>
     <message>
+        <source>Internal disk</source>
+        <translation>Disco interno</translation>
+    </message>
+    <message>
+        <source>A SATA or M.2 SSD prepared through a USB adapter can be fitted in the PC&apos;s SATA or M.2 slot: the UEFI firmware then starts it like any internal disk.</source>
+        <translation>Un SSD SATA o M.2 preparato con un adattatore USB si può montare nello slot SATA o M.2 del PC: il firmware UEFI lo avvia come qualsiasi disco interno.</translation>
+    </message>
+    <message>
         <source>Run in a window</source>
         <translation>Avvio in finestra</translation>
     </message>
@@ -311,12 +319,12 @@
         <translation>Dimensione immagine · {size} GB</translation>
     </message>
     <message>
-        <source>Minimum drive size · {size} GB</source>
-        <translation>Capacità minima · {size} GB</translation>
+        <source>Not enough space. Image size · {size} GB</source>
+        <translation>Spazio insufficiente. Dimensione immagine · {size} GB</translation>
     </message>
     <message>
-        <source>Not enough space. </source>
-        <translation>Spazio insufficiente. </translation>
+        <source>Minimum drive size · {size} GB</source>
+        <translation>Capacità minima · {size} GB</translation>
     </message>
     <message>
         <source>ISO file not found: {path}</source>
@@ -441,6 +449,10 @@ Type {word} to continue:</source>
         <translation>Il disco {device} ({model}, {size} GB) verrà cancellato completamente e tutti i dati andranno persi.
 
 Scrivi {word} per continuare:</translation>
+    </message>
+    <message>
+        <source>Not enough space. Minimum drive size · {size} GB</source>
+        <translation>Spazio insufficiente. Capacità minima · {size} GB</translation>
     </message>
     <message>
         <source>Missing information</source>
