@@ -6,7 +6,7 @@
 
 1. The user picks an ISO and a USB drive in the GUI.
 2. The application asks for privileges (polkit on Linux, UAC on Windows).
-3. The drive is unmounted / taken offline.
+3. The drive is unmounted / taken offline (on Windows a removable stick has its volumes locked instead).
 4. QEMU is started with the drive as `format=raw` and the ISO as a CD-ROM, UEFI firmware (OVMF).
 5. The user completes the native installer inside the QEMU window.
 6. When the virtual machine is closed, the drive is given back and its EFI partition
@@ -24,8 +24,8 @@
 | `core/drivecheck.py` | The drive check every elevated shell script repeats after the password prompt: same size, same serial, partitions on that drive. |
 | `core/disks.py` | Removable drive detection (`lsblk` on Linux, `Get-Disk` on Windows) and the checks that keep the program away from the wrong drive (see *Disk safety*). |
 | `core/privileges.py` | Elevation: `pkexec`/`sudo` on Linux, UAC on Windows; how this build was started, to say how to restart it as administrator. |
-| `core/unmount.py` | Releases the target drive before it is written to. |
-| `core/windisk.py` | Writes a whole Windows disk directly, for disk image mode: locks and dismounts every volume on it (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`) and keeps them locked, then unbuffered, sector-aligned reads and writes of `\\.\PhysicalDriveN` through `kernel32` (`ctypes`). |
+| `core/unmount.py` | Releases the target drive before it is written to: unmounts it on Linux; on Windows takes it offline, or locks its volumes when Windows refuses (removable media). |
+| `core/windisk.py` | Writes a whole Windows disk directly, for disk image mode: locks and dismounts every volume on it (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`) and keeps them locked, then unbuffered, sector-aligned reads and writes of `\\.\PhysicalDriveN` through `kernel32` (`ctypes`). VM mode uses the same locks for a removable stick, and asks it, with no access right, whether it is removable media (`IOCTL_STORAGE_QUERY_PROPERTY`) and offline (`IOCTL_DISK_GET_DISK_ATTRIBUTES`). |
 | `core/esp.py` | Checks, and repairs, `EFI\BOOT\BOOTX64.EFI` on a drive's EFI partition, for every mode: the loader names, the shim chain and the one rule for shim's `fbx64.efi` live here. |
 | `core/fatimage.py` | Builds the 1.44 MB FAT12 image that carries VM mode's answer file. |
 | `core/hostsettings.py` | This machine's own time zone and language, which the form starts from instead of a fixed default. Answers nothing when it cannot tell. |
@@ -151,7 +151,29 @@ Releasing the drive is undone where the platform needs it. On Windows the disk
 was taken offline, and a disk left offline stays invisible in Explorer — which
 looks exactly like a drive the program destroyed, so `restore_disk()` brings it
 back online in a `finally` block, whether the installation succeeded, failed or
-was cancelled. On Linux there is nothing to undo: unmounted partitions are the
+was cancelled.
+
+Windows refuses to take removable media offline, and most USB sticks report
+themselves as removable ([#82](https://github.com/hackinglabs-stack/install-os-in-usb/issues/82)).
+`release_disk()` asks the drive first, through `core/windisk.py`; for a stick it
+does not call `Set-Disk` at all, and locks and dismounts every volume of the disk
+instead, as disk image mode does. The locks stay with the program while QEMU, a
+separate process, writes the drive: Windows refuses a raw-disk write into a mounted
+volume unless that volume is locked or dismounted (KB 942448), and it checks the
+volume's state, not which process holds the lock. For any other disk the program
+runs `Set-Disk` with `-ErrorAction Stop` on each call, so a refusal exits non-zero
+(before, `powershell -Command` reported only its last statement, and a refused
+offline was logged as done), and counts the disk as offline only when Windows then
+lists it so, or cannot be asked; if Windows lists it online, the volumes are locked
+as for a stick. A disk whose volumes are locked must not keep Windows's read-only
+attribute, which QEMU could not write through: it is cleared, and the run stops
+before anything is written if it stays. Giving the drive back, always after QEMU
+has exited (QEMU is stopped first if reading its output failed), unlocks the volumes
+after asking Windows to read the new partition table, while the old volumes are
+still locked, and brings the disk online only if it is offline, or if Windows
+cannot be asked and the volumes were not locked. New volumes found on the disk at that point mean Windows read the
+table while the virtual machine was writing it (a USB reset of removable media
+does that), and the log warns about it. On Linux there is nothing to undo: unmounted partitions are the
 expected end state. `restore_disk()` reports problems rather than raising them,
 because a failure to tidy up must never mask the result of the installation.
 

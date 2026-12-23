@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 
 import pytest
 
 from install_os_in_usb.backends.base import BackendError
-from install_os_in_usb.core import i18n, unmount
+from install_os_in_usb.core import i18n, proc, unmount, windisk
 
 LSBLK_TREE = {
     "blockdevices": [
@@ -23,6 +24,28 @@ LSBLK_TREE = {
         }
     ]
 }
+
+
+@pytest.fixture(autouse=True)
+def windows_knows_nothing(monkeypatch):
+    """A Windows that cannot be asked about its disks, and no volume held.
+
+    The tests that need answers give them; none reaches a real disk.
+    """
+
+    def unknown(number):
+        raise OSError(2, "The system cannot find the file specified")
+
+    def never(*args, **kwargs):
+        pytest.fail("this test must not touch the volumes")
+
+    monkeypatch.setattr(windisk, "is_removable", unknown)
+    monkeypatch.setattr(windisk, "is_offline", unknown)
+    monkeypatch.setattr(windisk, "is_read_only", unknown)
+    monkeypatch.setattr(windisk, "lock_volumes", never)
+    monkeypatch.setattr(windisk, "volumes_on_disk", never)
+    monkeypatch.setattr(windisk, "refresh_layout", never)
+    monkeypatch.setattr(unmount, "_held", {})
 
 
 def fake_lsblk(monkeypatch, tree=LSBLK_TREE):
@@ -142,7 +165,11 @@ def test_release_disk_takes_a_windows_disk_offline(monkeypatch):
     monkeypatch.setattr(unmount.subprocess, "run", run)
     messages = unmount.release_disk(r"\\.\PhysicalDrive4")
     assert messages == ["Disco 4 messo offline."]
-    assert "Set-Disk -Number 4 -IsOffline $true" in calls[0][-1]
+    script = calls[0][-1]
+    # Read-only is cleared while the disk is still online.
+    assert script.index("Set-Disk -Number 4 -IsReadOnly $false") < script.index(
+        "Set-Disk -Number 4 -IsOffline $true"
+    )
 
 
 def test_release_disk_rejects_an_unknown_windows_device(monkeypatch):
@@ -151,21 +178,355 @@ def test_release_disk_rejects_an_unknown_windows_device(monkeypatch):
         unmount.release_disk("D:")
 
 
-def test_release_disk_reports_a_failing_powershell(monkeypatch):
-    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
-    monkeypatch.setattr(
-        unmount.subprocess,
-        "run",
-        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="Accesso negato"),
-    )
-    with pytest.raises(BackendError, match="amministratore"):
-        unmount.release_disk(r"\\.\PhysicalDrive1")
-
-
 def test_release_disk_rejects_other_systems(monkeypatch):
     monkeypatch.setattr(unmount.platform, "system", lambda: "Darwin")
     with pytest.raises(BackendError, match="non supportato"):
         unmount.release_disk("/dev/disk2")
+
+
+# ----------------------------------------------------------------------
+# Windows: offline when it can be, locked volumes when it cannot (#82)
+# ----------------------------------------------------------------------
+E = "\\\\?\\Volume{e}\\"
+F = "\\\\?\\Volume{f}\\"
+NEW = "\\\\?\\Volume{new}\\"
+REFUSED = (
+    "Not Supported\r\nExtended information: \r\nRemovable media cannot be set to "
+    "offline.\r\n\r\nActivity ID: {1234}"
+)
+
+
+class FakeLocks(windisk.VolumeLocks):
+    def __init__(self, volumes: list[str], events: list[str]):
+        super().__init__([windisk._Lock(volume, volume, 0) for volume in volumes])
+        self.events = events
+
+    def release(self):
+        self.events.append("release")
+        self.locks.clear()
+
+
+class FakeWindows:
+    """Disk 4 as Windows and Set-Disk see it, and what is done to it."""
+
+    def __init__(
+        self,
+        monkeypatch,
+        removable: bool = False,
+        refuse: str = "",
+        stays_online: bool = False,
+        busy: bool = False,
+    ):
+        self.offline = False
+        self.stuck_offline = False
+        self.read_only = False
+        self.stuck_read_only = False
+        # What subprocess.run raises instead of running PowerShell.
+        self.error: BaseException | None = None
+        self.removable = removable
+        self.refuse = refuse
+        self.stays_online = stays_online
+        self.busy = busy
+        self.volumes = [E, F]
+        # The volumes Windows lists once it has read the guest's table.
+        self.after_refresh = [NEW]
+        self.scripts: list[str] = []
+        self.events: list[str] = []
+        self.stop = None
+        monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+        monkeypatch.setattr(unmount.subprocess, "run", self.run)
+        monkeypatch.setattr(windisk, "is_removable", lambda number: self.removable)
+        monkeypatch.setattr(windisk, "is_offline", lambda number: self.offline)
+        monkeypatch.setattr(windisk, "is_read_only", lambda number: self.read_only)
+        monkeypatch.setattr(windisk, "lock_volumes", self.lock_volumes)
+        monkeypatch.setattr(windisk, "volumes_on_disk", lambda number: list(self.volumes))
+        monkeypatch.setattr(windisk, "refresh_layout", self.refresh_layout)
+
+    def run(self, cmd, **kwargs):
+        """PowerShell's exit status, as it really comes out.
+
+        A Set-Disk with -ErrorAction Stop ends the script with 1; without it
+        the script goes on, and only the last statement decides the status.
+        """
+        if self.error is not None:
+            raise self.error
+        script = cmd[-1]
+        self.scripts.append(script)
+        status = True
+        for step in script.split("Set-Disk")[1:]:
+            status = self.apply(step)
+            if not status and "-ErrorAction Stop" in step:
+                break
+        code = 0 if status else 1
+        return subprocess.CompletedProcess(
+            cmd, code, stdout="", stderr=self.refuse if code else ""
+        )
+
+    def apply(self, step: str) -> bool:
+        if "-IsOffline $true" in step:
+            if self.refuse:
+                return False
+            self.offline = not self.stays_online
+        elif "-IsOffline $false" in step:
+            self.offline = self.stuck_offline
+        elif "-IsReadOnly $false" in step:
+            self.read_only = self.stuck_read_only
+        return True
+
+    def refresh_layout(self, number):
+        self.events.append(f"refresh {number}")
+        self.volumes = list(self.after_refresh)
+
+    def lock_volumes(self, number, log, stop):
+        self.stop = stop
+        self.events.append(f"lock {number}")
+        if self.busy:
+            raise BackendError(
+                "Windows non riesce a bloccare E: perché un programma lo sta usando."
+            )
+        for volume in self.volumes:
+            log(f"{volume} bloccato e smontato.")
+        return FakeLocks(self.volumes, self.events)
+
+
+DRIVE = r"\\.\PhysicalDrive4"
+
+
+def test_a_removable_stick_is_never_called_offline_its_volumes_are_locked(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    messages = unmount.release_disk(DRIVE)
+    assert windows.scripts == []  # Windows refuses removable media: not even asked
+    assert messages == [
+        "Il disco 4 è un supporto rimovibile, che Windows non mette offline: i suoi "
+        "volumi vengono invece bloccati e smontati.",
+        f"{E} bloccato e smontato.",
+        f"{F} bloccato e smontato.",
+    ]
+    # Held while QEMU runs: nothing is let go before restore_disk().
+    assert windows.events == ["lock 4"]
+    assert unmount.restore_disk(DRIVE) == ["I volumi del disco 4 sono sbloccati."]
+    # Windows reads the new table while the old volumes are still locked.
+    assert windows.events == ["lock 4", "refresh 4", "release"]
+    assert windows.scripts == []  # online all along: nothing to bring back
+    assert unmount.restore_disk(DRIVE) == []  # and only once
+
+
+def test_a_refused_offline_is_no_longer_reported_as_done(monkeypatch):
+    # The bug of #82: the refusal was hidden by the Set-Disk after it.  The
+    # stand-in exits as PowerShell does, so the old script would pass here.
+    windows = FakeWindows(monkeypatch, refuse=REFUSED)
+    messages = unmount.release_disk(DRIVE)
+    assert "Disco 4 messo offline." not in messages
+    assert messages[0] == (
+        "Windows non ha messo offline il disco 4, quindi i suoi volumi vengono invece "
+        "bloccati e smontati. Not Supported Extended information: Removable media "
+        "cannot be set to offline. Activity ID: {1234}"
+    )
+    assert windows.events == ["lock 4"]
+    assert "-ErrorAction Stop" in windows.scripts[0]
+
+
+def test_a_disk_windows_still_lists_online_is_locked_too(monkeypatch):
+    windows = FakeWindows(monkeypatch, stays_online=True)
+    messages = unmount.release_disk(DRIVE)
+    assert messages[0] == (
+        "Windows non ha messo offline il disco 4, quindi i suoi volumi vengono invece "
+        "bloccati e smontati."
+    )
+    assert windows.events == ["lock 4"]
+    unmount.restore_disk(DRIVE)
+    assert windows.events[-1] == "release"
+    assert len(windows.scripts) == 1  # never offline, so never brought online
+
+
+def test_a_disk_that_goes_offline_comes_back_online(monkeypatch):
+    windows = FakeWindows(monkeypatch)
+    assert unmount.release_disk(DRIVE) == ["Disco 4 messo offline."]
+    assert windows.offline and windows.events == []
+    assert unmount.restore_disk(DRIVE) == ["Disco 4 rimesso online."]
+    assert not windows.offline
+    # Online first: Windows clears read-only on an online disk.
+    script = windows.scripts[-1]
+    assert script.index("-IsOffline $false") < script.index("-IsReadOnly $false")
+
+
+def test_a_disk_still_offline_after_set_disk_is_reported(monkeypatch):
+    windows = FakeWindows(monkeypatch)
+    unmount.release_disk(DRIVE)
+    windows.stuck_offline = True  # Set-Disk says yes, Windows lists it offline
+    assert unmount.restore_disk(DRIVE) == [
+        "Attenzione: il disco 4 è rimasto offline. Rimettilo online da Gestione dischi."
+    ]
+
+
+def test_volumes_that_cannot_be_locked_stop_the_run_with_both_reasons(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True, busy=True)
+    with pytest.raises(BackendError) as raised:
+        unmount.release_disk(DRIVE)
+    assert str(raised.value) == (
+        "Il disco 4 è un supporto rimovibile, che Windows non mette offline: i suoi "
+        "volumi vengono invece bloccati e smontati. Windows non riesce a bloccare E: "
+        "perché un programma lo sta usando."
+    )
+    assert unmount._held == {}
+    # Giving it back is harmless: nothing held, and the disk is online.
+    assert unmount.restore_disk(DRIVE) == []
+    assert windows.scripts == []
+
+
+def test_the_callers_cancel_reaches_the_wait_for_a_volume(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    cancel = [False]
+    unmount.release_disk(DRIVE, stop=lambda: cancel[0])
+    # Its own flag, not a constant: a volume busy for a moment is waited for.
+    assert windows.stop() is False
+    cancel[0] = True
+    assert windows.stop() is True
+
+
+def test_a_cancel_while_waiting_for_a_volume_holds_nothing(monkeypatch):
+    FakeWindows(monkeypatch, removable=True)
+
+    def cancelled(number, log, stop):
+        raise windisk.Cancelled
+
+    monkeypatch.setattr(windisk, "lock_volumes", cancelled)
+    messages = unmount.release_disk(DRIVE, stop=lambda: True)
+    assert len(messages) == 1 and "rimovibile" in messages[0]
+    assert unmount._held == {}
+
+
+def test_new_volumes_found_during_the_run_are_reported(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+    # A USB reset made Windows read the guest's new table mid-run.
+    windows.volumes = [NEW]
+    messages = unmount.restore_disk(DRIVE)
+    assert messages[0].startswith("Attenzione: mentre la macchina virtuale scriveva il disco 4")
+    assert messages[1] == "I volumi del disco 4 sono sbloccati."
+    assert windows.events[-2:] == ["refresh 4", "release"]
+
+
+def test_the_guests_table_read_at_the_end_is_no_warning(monkeypatch):
+    # refresh_layout() makes Windows list the guest's volumes: looked for
+    # after it, they would be found after every installation.
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+    assert unmount.restore_disk(DRIVE) == ["I volumi del disco 4 sono sbloccati."]
+    assert windows.volumes == [NEW]
+
+
+def test_volumes_windows_cannot_list_at_the_end_still_get_unlocked(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+
+    def spanned(number):
+        raise BackendError("Il volume E: è sul disco 4 e anche su un altro disco")
+
+    monkeypatch.setattr(windisk, "volumes_on_disk", spanned)
+    assert unmount.restore_disk(DRIVE) == ["I volumi del disco 4 sono sbloccati."]
+    assert windows.events == ["lock 4", "refresh 4", "release"]
+
+
+def test_a_set_disk_that_times_out_falls_back_to_the_locks(monkeypatch):
+    windows = FakeWindows(monkeypatch)
+    windows.error = subprocess.TimeoutExpired(["powershell"], 30)
+    messages = unmount.release_disk(DRIVE)
+    assert messages[0].startswith("Windows non ha messo offline il disco 4")
+    assert "30 seconds" in messages[0]
+    assert windows.events == ["lock 4"]
+
+
+def test_a_second_release_lets_go_of_the_first_locks(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+    unmount.release_disk(DRIVE)
+    assert windows.events == ["lock 4", "release", "lock 4"]
+
+
+def test_a_read_only_stick_is_made_writable_before_its_volumes_are_locked(monkeypatch):
+    # The old script cleared read-only on a stick by chance; QEMU cannot write
+    # a read-only disk, and the guest would only show disk errors.
+    windows = FakeWindows(monkeypatch, removable=True)
+    windows.read_only = True
+    unmount.release_disk(DRIVE)
+    assert not windows.read_only
+    assert len(windows.scripts) == 1
+    assert "-IsReadOnly $false" in windows.scripts[0]
+    assert "-IsOffline" not in windows.scripts[0]
+    assert windows.events == ["lock 4"]
+
+
+def test_a_stick_that_stays_read_only_is_refused_before_anything(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True, refuse="Not Supported")
+    windows.read_only = windows.stuck_read_only = True
+    with pytest.raises(BackendError) as raised:
+        unmount.release_disk(DRIVE)
+    assert str(raised.value) == (
+        "Il disco 4 è in sola lettura, e Windows non l'ha reso scrivibile: la macchina "
+        "virtuale non potrebbe scriverlo. Non è stato scritto nulla."
+    )
+    assert windows.events == []
+    assert unmount._held == {}
+
+
+def test_a_blank_stick_still_gets_its_new_table_read(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    windows.volumes = []
+    unmount.release_disk(DRIVE)
+    assert unmount.restore_disk(DRIVE) == []
+    assert windows.events == ["lock 4", "refresh 4", "release"]
+
+
+def test_a_disk_windows_cannot_be_asked_about_is_only_unlocked(monkeypatch):
+    windows = FakeWindows(monkeypatch, removable=True)
+    unmount.release_disk(DRIVE)
+
+    def unknown(number):
+        raise OSError(21, "The device is not ready")
+
+    monkeypatch.setattr(windisk, "is_offline", unknown)
+    assert unmount.restore_disk(DRIVE) == ["I volumi del disco 4 sono sbloccati."]
+    assert windows.scripts == []
+
+
+def test_each_set_disk_stops_on_its_own_error():
+    script = unmount.set_disk_script(3, "-IsReadOnly $false", "-IsOffline $true")
+    assert script.count("-ErrorAction Stop") == 2
+    assert "exit 1" in script
+
+
+@pytest.mark.skipif(os.name != "nt", reason="runs Windows PowerShell")
+@pytest.mark.parametrize("refused", ["-IsReadOnly", "-IsOffline", ""])
+def test_the_script_fails_whichever_set_disk_refuses(refused):
+    """The real PowerShell, with a function standing in for Set-Disk.
+
+    A function wins over the cmdlet of the same name, and its Write-Error
+    is the same kind of error a refused Set-Disk writes: one that does not
+    stop the script by itself.  No disk is touched.
+    """
+    stand_in = (
+        "function Set-Disk { [CmdletBinding()] param([int]$Number, $IsOffline, $IsReadOnly) "
+        "Write-Output \"ran $($PSBoundParameters.Keys -join ',')\"; "
+        f"if ('{refused}' -and $PSBoundParameters.ContainsKey('{refused[1:]}')) "
+        "{ Write-Error 'proprietà rifiutata' } }; "
+    )
+    # Started as _set_disk() starts it: with no console of its own, PowerShell
+    # writes in the OEM code page unless the script says otherwise.
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+         stand_in + unmount.set_disk_script(3, "-IsReadOnly $false", "-IsOffline $true")],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        check=False, timeout=60, creationflags=proc.no_window_flags(),
+    )
+    if not refused:
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.count("ran ") == 2
+        return
+    assert result.returncode == 1
+    assert "proprietà rifiutata" in result.stderr
+    # A refused first step stops the second.
+    assert result.stdout.count("ran ") == (1 if refused == "-IsReadOnly" else 2)
 
 
 # ----------------------------------------------------------------------
@@ -250,33 +611,38 @@ def test_the_unmount_failure_in_italian_word_for_word(monkeypatch):
     )
 
 
-@pytest.mark.parametrize(
-    ("returncode", "release", "restore"),
-    [
-        (0, ["Disk 4 taken offline."], ["Disk 4 back online."]),
-        (
-            1,
-            "Could not take disk 4 offline. Administrator rights are needed. denied",
-            ["Warning: disk 4 is still offline. Bring it back online from Disk "
-             "Management. denied"],
-        ),
-    ],
-)
-def test_windows_disks_in_english(monkeypatch, returncode, release, restore):
+def test_windows_disks_in_english(monkeypatch):
     i18n.install("en")
-    monkeypatch.setattr(unmount.platform, "system", lambda: "Windows")
+    windows = FakeWindows(monkeypatch)
+    assert unmount.release_disk(DRIVE) == ["Disk 4 taken offline."]
+    assert unmount.restore_disk(DRIVE) == ["Disk 4 back online."]
+    windows.refuse = "denied"
+    assert unmount.release_disk(DRIVE)[0] == (
+        "Windows did not take disk 4 offline, so its volumes are locked and dismounted "
+        "instead. denied"
+    )
+    windows.volumes = [NEW]
+    assert unmount.restore_disk(DRIVE) == [
+        "Warning: while the virtual machine was writing disk 4, Windows found its new "
+        "partitions and may have mounted them. If the installation reported disk "
+        "errors, start it again.",
+        "The volumes of disk 4 are unlocked.",
+    ]
+    windows.removable = True
+    assert unmount.release_disk(DRIVE)[0] == (
+        "Disk 4 is removable media, which Windows does not take offline: its volumes "
+        "are locked and dismounted instead."
+    )
+    windows.offline = True
+    windows.refuse = ""
     monkeypatch.setattr(
         unmount.subprocess,
         "run",
-        lambda cmd, **kw: subprocess.CompletedProcess(cmd, returncode, stdout="", stderr="denied"),
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="denied"),
     )
-    if returncode == 0:
-        assert unmount.release_disk(r"\\.\PhysicalDrive4") == release
-    else:
-        with pytest.raises(BackendError) as raised:
-            unmount.release_disk(r"\\.\PhysicalDrive4")
-        assert str(raised.value) == release
-    assert unmount.restore_disk(r"\\.\PhysicalDrive4") == restore
+    assert unmount.restore_disk(DRIVE)[-1] == (
+        "Warning: disk 4 is still offline. Bring it back online from Disk Management. denied"
+    )
 
 
 def test_a_disk_left_offline_without_details_ends_with_no_space(monkeypatch):

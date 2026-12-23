@@ -135,7 +135,14 @@ def test_the_drive_list_hides_its_console(host, started):
     assert flags_of(started) == [host] * len(started)
 
 
-def test_releasing_and_restoring_the_drive_hides_the_console(host, started):
+def test_releasing_and_restoring_the_drive_hides_the_console(host, started, monkeypatch):
+    # Only the commands are checked: no real disk is asked anything, nor locked.
+    def unknown(number):
+        raise OSError(2, "The system cannot find the file specified")
+
+    monkeypatch.setattr(unmount.windisk, "is_removable", unknown)
+    monkeypatch.setattr(unmount.windisk, "is_offline", unknown)
+    monkeypatch.setattr(unmount.windisk, "is_read_only", unknown)
     device = r"\\.\PhysicalDrive3" if host else "/dev/sdz"
     unmount.release_disk(device)
     unmount.restore_disk(device)
@@ -168,6 +175,8 @@ def test_qemu_starts_without_a_console_and_its_output_still_arrives(host, starte
     # The log still reads QEMU's output through the pipe, not from a console.
     assert kwargs["stdout"] is subprocess.PIPE
     assert kwargs["stderr"] is subprocess.STDOUT
+    # One byte the code page lacks must not end the reading of the output.
+    assert kwargs["errors"] == "replace"
 
 
 def test_the_software_tpm_starts_without_a_console(host, started, tmp_path):
