@@ -272,11 +272,13 @@ class FakeProcess:
         self._returncode = returncode
         self.terminated = False
         self.killed = False
+        self.exited = False
 
     def poll(self):
-        return None if not self.terminated else self._returncode
+        return self._returncode if self.terminated or self.exited else None
 
     def wait(self, timeout=None):
+        self.exited = True
         return self._returncode
 
     def terminate(self):
@@ -302,7 +304,9 @@ def patched_vm(monkeypatch, tmp_path):
     monkeypatch.setattr(vm, "find_ovmf", lambda *a, **k: (str(code), str(varsfile)))
     monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: [])
     monkeypatch.setattr(vm, "accelerator", lambda: "kvm:tcg")
-    monkeypatch.setattr(vm.unmount, "release_disk", lambda device: [f"{device} liberato."])
+    monkeypatch.setattr(
+        vm.unmount, "release_disk", lambda device, stop: [f"{device} liberato."]
+    )
     monkeypatch.setattr(vm.privileges, "elevate_command", lambda cmd, env=None: list(cmd))
     monkeypatch.setattr(vm.esp, "check_fallback_loader", lambda device: vm.esp.BootCheck("ok"))
     monkeypatch.setattr(vm, "looks_like_windows_iso", lambda path: False)
@@ -599,8 +603,11 @@ def test_cancel_right_after_release_gives_the_disk_back_once(patched_vm, monkeyp
     restored: list[str] = []
     monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: restored.append(device) or [])
 
-    def release_then_cancel(device):
+    def release_then_cancel(device, stop):
+        assert stop() is False
         patched_vm.cancel()
+        # A wait for a busy volume on Windows ends on the same cancel.
+        assert stop() is True
         return []
 
     monkeypatch.setattr(vm.unmount, "release_disk", release_then_cancel)
@@ -617,13 +624,62 @@ def test_a_normal_run_gives_the_disk_back_exactly_once(patched_vm, monkeypatch, 
     assert restored == ["/dev/sdz"]
 
 
+def test_the_drive_stays_held_for_qemus_whole_run(patched_vm, monkeypatch, fake_iso):
+    # A stick's volumes stay locked until QEMU has exited (#82): unlocked any
+    # earlier, Windows could mount them under the guest's writes.
+    order: list[str] = []
+    monkeypatch.setattr(
+        vm.unmount, "release_disk", lambda device, stop: order.append("release") or []
+    )
+    monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: order.append("restore") or [])
+
+    class Qemu(FakeProcess):
+        def wait(self, timeout=None):
+            order.append("qemu exited")
+            return super().wait(timeout)
+
+    def launch(elevated):
+        order.append("qemu started")
+        return Qemu(["Booting from DVD/CD..."])
+
+    monkeypatch.setattr(vm.VmBackend, "_launch_qemu", staticmethod(launch))
+    patched_vm.run(make_request(fake_iso), lambda p, m: None)
+    assert order == ["release", "qemu started", "qemu exited", "restore"]
+
+
+def test_qemu_is_stopped_before_the_drive_is_given_back_if_its_output_breaks(
+    patched_vm, monkeypatch, fake_iso
+):
+    order: list[str] = []
+    monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: order.append("restore") or [])
+
+    class Qemu(FakeProcess):
+        def __init__(self):
+            super().__init__()
+            self.stdout = self.output()
+
+        @staticmethod
+        def output():
+            yield "Booting from DVD/CD..."
+            raise UnicodeDecodeError("cp1252", b"\x9d", 0, 1, "character maps to <undefined>")
+
+        def terminate(self):
+            order.append("qemu stopped")
+            super().terminate()
+
+    monkeypatch.setattr(vm.VmBackend, "_launch_qemu", staticmethod(lambda elevated: Qemu()))
+    with pytest.raises(UnicodeDecodeError):
+        patched_vm.run(make_request(fake_iso), lambda p, m: None)
+    assert order == ["qemu stopped", "restore"]
+
+
 def test_a_half_failed_release_is_still_given_back(patched_vm, monkeypatch, fake_iso):
-    # On Windows release_disk() takes the disk offline, then clears read-only:
-    # if the second step fails the disk is already offline and must come back.
+    # Giving back a drive after any failed release is harmless, and brings
+    # back a disk that did go offline before the release failed.
     restored: list[str] = []
     monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: restored.append(device) or [])
 
-    def offline_then_fail(device):
+    def offline_then_fail(device, stop):
         raise BackendError("Impossibile mettere offline il disco 3")
 
     monkeypatch.setattr(vm.unmount, "release_disk", offline_then_fail)
@@ -797,7 +853,7 @@ def test_run_refuses_a_drive_that_changed_since_it_was_confirmed(
     from install_os_in_usb.core.disks import Disk
 
     released: list[str] = []
-    monkeypatch.setattr(vm.unmount, "release_disk", lambda d: released.append(d) or [])
+    monkeypatch.setattr(vm.unmount, "release_disk", lambda d, stop: released.append(d) or [])
     swapped = Disk(device="/dev/sdz", model="Altro", size_gb=500.0, removable=True)
     monkeypatch.setattr(vm.disks, "list_removable_disks", lambda: [swapped])
     request = make_request(

@@ -355,6 +355,17 @@ seen. Boot entries the installer created lived in the virtual machine's own
 firmware and are gone, so if that file is missing the installed bootloader is
 copied there, and the log says so.
 
+**On Windows, a USB stick is not taken offline.** Windows takes other drives
+offline for the virtual machine, but refuses for removable media, which most USB
+sticks are. The program then locks and dismounts every volume of the stick instead
+and keeps them locked until the virtual machine closes
+([#82](https://github.com/hackinglabs-stack/install-os-in-usb/issues/82)). So close
+any window showing the stick's files before you start: if a program keeps one of its
+volumes in use, the installation stops before anything is written. When the virtual
+machine closes, Windows may offer to format partitions of the drive it cannot read;
+choose **Cancel**. Locking a stick for the virtual machine has been tested only with
+stand-ins so far, not with a real stick.
+
 ## Using offline Debian/Ubuntu mode
 
 Faster than VM mode, because nothing is emulated: the live system inside the ISO

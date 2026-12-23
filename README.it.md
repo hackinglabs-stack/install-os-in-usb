@@ -367,6 +367,17 @@ da un disco che non ha mai visto. Le voci di avvio create dall'installatore stav
 nel firmware della macchina virtuale e sono sparite: se il file manca, il programma
 ci copia il bootloader installato e lo scrive nel registro.
 
+**Su Windows, una chiavetta USB non viene messa offline.** Windows mette offline gli
+altri dischi per la macchina virtuale, ma si rifiuta per i supporti rimovibili, come
+lo è la maggior parte delle chiavette USB. Il programma allora blocca e smonta tutti i volumi
+della chiavetta e li tiene bloccati finché la macchina virtuale non si chiude
+([#82](https://github.com/hackinglabs-stack/install-os-in-usb/issues/82)). Chiudi
+quindi prima le finestre che mostrano i file della chiavetta: se un programma ne
+tiene in uso un volume, l'installazione si ferma prima di scrivere qualsiasi cosa.
+Chiusa la macchina virtuale, Windows potrebbe proporre di formattare partizioni del
+disco che non sa leggere; scegli **Annulla**. Finora il blocco di una chiavetta per
+la macchina virtuale è stato provato solo con dei sostituti, non con una chiavetta vera.
+
 ## Usare la modalità offline Debian/Ubuntu
 
 Più veloce della modalità macchina virtuale, perché non emula niente: il sistema
