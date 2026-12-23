@@ -44,6 +44,27 @@ Planned work is tracked in the
   real drive. By [@Pietro00x](https://github.com/Pietro00x) in
   [#79](https://github.com/hackinglabs-stack/install-os-in-usb/pull/79).
 
+### Changed
+
+- **A new desktop window** ([#84](https://github.com/hackinglabs-stack/install-os-in-usb/pull/84),
+  [#86](https://github.com/hackinglabs-stack/install-os-in-usb/pull/86)). Three
+  numbered steps (system image, target drive, installation method) sit next to a
+  summary of the drive, the space required and the method; light and dark themes;
+  the activity log folds away; narrow windows stack into one scrolling column.
+  Safer by design: no drive is ever selected implicitly, not even after Refresh;
+  the warning about data loss sits next to the drive; "Review and confirm" writes
+  nothing; the confirmation shows the drive again with the end of its serial,
+  asks for the localised word and starts only from a separate red
+  "Erase and install" button, never from Enter; and the drive list is read again
+  after the confirmation, so a stick swapped meanwhile stops the run. A
+  "Start system" page explains how to start a prepared drive from USB or as an
+  internal disk, and shows the portable run as in development
+  ([#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78)).
+  Written by the Codex agent in #84; the review in #86 fixed a confirmation whose
+  text was cut off, measured zipped images by their unpacked size, and replaced a
+  sentence assembled from pieces. The screenshots in both READMEs and in the
+  AppStream metadata are new, taken from the real window with simulated drives.
+
 ### Fixed
 
 - **VM mode: a Linux drive gets a wired network on other PCs**

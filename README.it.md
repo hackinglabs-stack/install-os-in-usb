@@ -233,15 +233,20 @@ Questa funzione non è ancora disponibile: lo studio e lo sviluppo sono seguiti 
 
 ## Anteprima
 
-> Immagini dimostrative generate dall'interfaccia con dati simulati.
+> Schermate della finestra vera, generate con dischi simulati e il nome di una ISO di
+> esempio: nessun disco è stato scritto.
 
-| Avvio: scelta ISO e disco | Installazione in corso (modalità VM) |
+| Pronto: immagine, disco e riepilogo | Installazione in corso (modalità VM) |
 |---|---|
-| ![Avvio](docs/img/anteprima-1-avvio.png) | ![Installazione](docs/img/anteprima-2-installazione.png) |
+| ![Pronto](docs/img/anteprima-1-avvio.png) | ![Installazione](docs/img/anteprima-2-installazione.png) |
 
-| Installazione completata | Modalità offline Debian/Ubuntu: l'account da creare |
+| A installazione finita | Modalità offline Debian/Ubuntu: l'account da creare |
 |---|---|
-| ![Completata](docs/img/anteprima-3-completata.png) | ![Modalità offline](docs/img/anteprima-4-offline.png) |
+| ![Finita](docs/img/anteprima-3-completata.png) | ![Modalità offline](docs/img/anteprima-4-offline.png) |
+
+| La conferma prima di cancellare | Tema scuro |
+|---|---|
+| ![Conferma](docs/img/anteprima-5-conferma.png) | ![Tema scuro](docs/img/anteprima-6-tema-scuro.png) |
 
 ## Come funziona
 

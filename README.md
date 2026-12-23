@@ -224,15 +224,20 @@ work are tracked in [#78](https://github.com/hackinglabs-stack/install-os-in-usb
 
 ## Preview
 
-> Demo images rendered from the interface with simulated data.
+> Screenshots of the real window, rendered with simulated drives and a sample ISO
+> name: no drive was written.
 
-| Start: pick ISO and drive | Installation in progress (VM mode) |
+| Ready: image, drive and summary | Installation in progress (VM mode) |
 |---|---|
-| ![Start](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-1-avvio.png) | ![Installing](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-2-installazione.png) |
+| ![Ready](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-1-start.png) | ![Installing](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-2-installing.png) |
 
-| Installation finished | Offline Debian/Ubuntu mode: the account to create |
+| After the installation | Offline Debian/Ubuntu mode: the account to create |
 |---|---|
-| ![Finished](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-3-completata.png) | ![Offline mode](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/anteprima-4-offline.png) |
+| ![Finished](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-3-finished.png) | ![Offline mode](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-4-offline.png) |
+
+| The confirmation before erasing | Dark theme |
+|---|---|
+| ![Confirmation](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-5-confirm.png) | ![Dark theme](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-6-dark-theme.png) |
 
 ## How it works
 
