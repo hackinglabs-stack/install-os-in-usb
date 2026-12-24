@@ -48,7 +48,16 @@ from install_os_in_usb.backends.base import (
     ProgressCallback,
     Requirement,
 )
-from install_os_in_usb.core import disks, esp, fatimage, privileges, proc, unmount
+from install_os_in_usb.core import (
+    disks,
+    esp,
+    fatimage,
+    privileges,
+    proc,
+    unmount,
+    windisk,
+    winjob,
+)
 from install_os_in_usb.core.i18n import translate
 
 # Firmware images, in the order they should be tried, as (code, vars) PAIRS.
@@ -557,6 +566,9 @@ class VmBackend:
         # The device release_disk() actually released, so it is given back
         # exactly once, whichever way the run ends.
         self._released_device: str | None = None
+        # On Windows, while the program holds a stick's locks: the job that
+        # ends QEMU if the program ends first (#86).
+        self._job: winjob.KillOnCloseJob | None = None
 
     # ------------------------------------------------------------------
     @property
@@ -606,8 +618,11 @@ class VmBackend:
         """Give back a drive taken by release_disk(); a no-op the second time.
 
         A Windows disk left offline disappears from Explorer, which looks
-        exactly like a drive the program destroyed.
+        exactly like a drive the program destroyed.  The job holding QEMU is
+        closed first: closing it ends whatever is still in it, so nothing of
+        the run can still be writing when a stick's volumes are let go.
         """
+        self._end_job()
         device = self._released_device
         if device is None:
             return
@@ -681,7 +696,9 @@ class VmBackend:
             None, translate("vm", "Complete the installation in the virtual machine's window.")
         )
 
+        self._prepare_job(request.disk_device, elevated == command, progress)
         self._process = self._launch_qemu(elevated)
+        self._add_to_job(self._process, progress)
 
         progress(30, translate("vm", "Installing in the virtual machine…"))
         try:
@@ -867,6 +884,70 @@ class VmBackend:
                 translate("vm", "Could not start QEMU: {error}").format(error=exc)
             ) from exc
 
+    def _prepare_job(self, device: str, direct: bool, progress: ProgressCallback) -> None:
+        """Make the job that ends QEMU with the program, if the drive needs one (#86).
+
+        Only a drive whose volumes the program holds locked does: if the
+        program ended, Windows would let go of the locks while QEMU went on
+        writing.  A disk taken offline stays offline, and on Linux nothing is
+        held.  ``direct`` says whether QEMU is the program's own child; started
+        through User Account Control, it is out of the program's reach.  Any
+        problem is reported, and the run goes on as before.
+        """
+        if not unmount.holds_locks(device):
+            return
+        if not direct:
+            progress(
+                None,
+                translate(
+                    "vm",
+                    "Warning: QEMU starts through User Account Control, out of this "
+                    "program's reach. If the program closes unexpectedly while the "
+                    "virtual machine is running, close the virtual machine's window too, "
+                    "and start again.",
+                ),
+            )
+            return
+        try:
+            self._job = winjob.KillOnCloseJob()
+        except OSError as exc:
+            self._report_no_job(exc, progress)
+
+    def _add_to_job(self, process: subprocess.Popen[str], progress: ProgressCallback) -> None:
+        """Put QEMU in the job made for it, right after it starts.
+
+        ``subprocess`` cannot start a process inside a job, so QEMU spends an
+        instant outside it; QEMU starts no processes of its own, so none escapes.
+        """
+        if self._job is None:
+            return
+        try:
+            self._job.add(process.pid)
+        except OSError as exc:
+            self._end_job()
+            # Nothing to say about a QEMU that has already exited: its own
+            # error is in the log.
+            if process.poll() is None:
+                self._report_no_job(exc, progress)
+
+    @staticmethod
+    def _report_no_job(error: OSError, progress: ProgressCallback) -> None:
+        progress(
+            None,
+            translate(
+                "vm",
+                "Warning: Windows did not tie QEMU to this program ({error}). If the "
+                "program closes unexpectedly while the virtual machine is running, close "
+                "the virtual machine's window too, and start again.",
+            ).format(error=windisk.without_full_stop(error)),
+        )
+
+    def _end_job(self) -> None:
+        """Close the job, ending whatever is still in it; a no-op without one."""
+        job, self._job = self._job, None
+        if job is not None:
+            job.close()
+
     def _prepare_tpm(self, progress: ProgressCallback) -> str | None:
         """Start swtpm if available and return its per-run socket path.
 
@@ -951,6 +1032,7 @@ class VmBackend:
 
     # ------------------------------------------------------------------
     def _cleanup(self) -> None:
+        self._end_job()
         self._stop_process(self._swtpm_process)
         self._swtpm_process = None
         self._remove_swtpm_socket()

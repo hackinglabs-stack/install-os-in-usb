@@ -380,8 +380,12 @@ della chiavetta e li tiene bloccati finché la macchina virtuale non si chiude
 quindi prima le finestre che mostrano i file della chiavetta: se un programma ne
 tiene in uso un volume, l'installazione si ferma prima di scrivere qualsiasi cosa.
 Chiusa la macchina virtuale, Windows potrebbe proporre di formattare partizioni del
-disco che non sa leggere; scegli **Annulla**. Finora il blocco di una chiavetta per
-la macchina virtuale è stato provato solo con dei sostituti, non con una chiavetta vera.
+disco che non sa leggere; scegli **Annulla**. Se il programma stesso si chiude
+mentre la macchina virtuale è in funzione, la macchina virtuale si chiude anch'essa,
+perché la chiavetta non sarebbe più bloccata
+([#86](https://github.com/hackinglabs-stack/install-os-in-usb/issues/86)). Finora il
+blocco di una chiavetta per la macchina virtuale è stato provato solo con dei
+sostituti, non con una chiavetta vera.
 
 ## Usare la modalità offline Debian/Ubuntu
 
