@@ -44,6 +44,7 @@ def theme(dark: bool) -> str:
     QWidget#canvas, QScrollArea#workspace {{ background: {canvas}; border: 0; }}
     QFrame#card, QDialog#confirmation {{ background: {paper}; border: 1px solid {edge};
         border-radius: 15px; }}
+    QFrame#result {{ background: {soft}; border: 1px solid {edge}; border-radius: 9px; }}
     QFrame#header {{ background: {paper}; border-bottom: 1px solid {edge}; }}
     QLabel, QCheckBox, QGroupBox, QPushButton, QLineEdit, QComboBox, QSpinBox,
     QPlainTextEdit, QAbstractItemView {{ color: {ink}; }}

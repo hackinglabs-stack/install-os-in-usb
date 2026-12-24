@@ -151,6 +151,12 @@ class MainWindow(QMainWindow):
         self.iso_edit.textChanged.connect(self._update_summary)
         self.disk_combo.currentIndexChanged.connect(self._update_summary)
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+        for changed in (
+            self.iso_edit.textChanged,
+            self.disk_combo.currentIndexChanged,
+            self.mode_combo.currentIndexChanged,
+        ):
+            changed.connect(self._clear_result)
         self._adapt_layout()
 
     def _build_header(self) -> QFrame:
@@ -417,6 +423,18 @@ class MainWindow(QMainWindow):
         self.progress.hide()
         summary.addWidget(self.stage)
         summary.addWidget(self.progress)
+        self.result_panel = QFrame()
+        self.result_panel.setObjectName("result")
+        result = QVBoxLayout(self.result_panel)
+        result.setContentsMargins(12, 12, 12, 12)
+        self.result_title = label("", "title")
+        self.result_detail = label()
+        self.result_note = label("", "muted")
+        for widget in (self.result_title, self.result_detail, self.result_note):
+            result.addWidget(widget)
+        self.result_detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._clear_result()
+        summary.addWidget(self.result_panel)
         self.start_btn = QPushButton(translate("MainWindow", "Review and confirm"))
         self.start_btn.setObjectName("primary")
         self.start_btn.clicked.connect(self._start)
@@ -1095,6 +1113,7 @@ class MainWindow(QMainWindow):
         self._worker.message.connect(self._on_message)
         self._worker.finished_ok.connect(self._on_success)
         self._worker.failed.connect(self._on_failure)
+        self._worker.cancelled.connect(self._on_cancelled)
         self._worker.finished.connect(lambda: self._set_running(False))
         self._worker.start()
 
@@ -1126,16 +1145,54 @@ class MainWindow(QMainWindow):
             return
         self._log(text)
 
+    def _clear_result(self) -> None:
+        self.result_panel.hide()
+        self.result_title.clear()
+        self.result_detail.clear()
+        self.result_note.clear()
+
+    def _show_result(self, title: str, detail: str, note: str) -> None:
+        self.result_title.setText(title)
+        self.result_detail.setText(detail)
+        self.result_detail.setVisible(bool(detail))
+        self.result_note.setText(note)
+        self.result_panel.show()
+
     def _on_success(self, text: str) -> None:
         self.progress.setValue(100)
-        self.stage.setText(translate("MainWindow", "Completed"))
-        self._log(text)
-        QMessageBox.information(self, translate("MainWindow", "Completed"), text)
+        title = translate("MainWindow", "Completed")
+        mode = InstallMode(self.mode_combo.currentData())
+        if mode is InstallMode.VM:
+            title = translate("MainWindow", "Virtual machine result")
+        elif mode is InstallMode.IMAGE and text:
+            text = translate("MainWindow", "The bytes read back from the drive match the image.")
+        elif mode is InstallMode.LINUX_OFFLINE and text:
+            text = translate("MainWindow", "The UEFI boot files were checked on the drive.")
+        note = translate(
+            "MainWindow",
+            "Boot on a PC to verify startup. Before unplugging the drive, eject it from the "
+            "operating system and wait for confirmation.",
+        )
+        self._show_result(title, text, note)
+        QMessageBox.information(self, title, "\n\n".join(part for part in (text, note) if part))
 
     def _on_failure(self, text: str) -> None:
-        self.stage.setText(translate("MainWindow", "Installation failed"))
+        title = translate("MainWindow", "Installation failed")
         self._log(translate("MainWindow", "ERROR: {error}").format(error=text))
-        QMessageBox.critical(self, translate("MainWindow", "Installation failed"), text)
+        self._show_result(
+            title, text, translate("MainWindow", "Check the activity log for details.")
+        )
+        QMessageBox.critical(self, title, text)
+
+    def _on_cancelled(self, text: str) -> None:
+        title = translate("MainWindow", "Installation cancelled")
+        self._show_result(
+            title,
+            text,
+            translate("MainWindow", "The drive may contain an incomplete installation."),
+        )
+        self._log(text)
+        QMessageBox.information(self, title, text)
 
     # ------------------------------------------------------------------
     def _set_running(self, running: bool) -> None:
@@ -1148,6 +1205,7 @@ class MainWindow(QMainWindow):
         self.progress.setVisible(running)
         self.cancel_btn.setVisible(running)
         if running:
+            self._clear_result()
             self.log_btn.setChecked(True)
             self._show_progress(0)
         self._update_summary()

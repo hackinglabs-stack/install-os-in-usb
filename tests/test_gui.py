@@ -423,6 +423,53 @@ def test_success_fills_the_progress_bar(window, monkeypatch):
     assert window.progress.value() == 100
 
 
+@pytest.mark.parametrize("change", ["image", "drive", "mode", "restart"])
+def test_result_survives_unlock_and_clears_when_form_changes(window, monkeypatch, change):
+    record_dialogs(monkeypatch)
+    window._set_running(True)
+    window._on_success("La macchina virtuale è chiusa. Il disco non è avviabile.")
+    window._set_running(False)
+    assert window.result_panel.isVisibleTo(window)
+    assert window.result_title.text() == "Esito della macchina virtuale"
+    assert "non è avviabile" in window.result_detail.text()
+    assert "attendi la conferma" in window.result_note.text()
+    if change == "image":
+        window.iso_edit.setText("test.iso")
+    elif change == "drive":
+        window.refresh_btn.click()
+    elif change == "mode":
+        select_mode(window, InstallMode.IMAGE)
+    else:
+        window._set_running(True)
+    assert not window.result_panel.isVisibleTo(window)
+
+
+def test_image_success_names_readback_verification(window, monkeypatch):
+    record_dialogs(monkeypatch)
+    select_mode(window, InstallMode.IMAGE)
+    window._on_success("Immagine scritta.")
+    assert "riletti dal disco" in window.result_detail.text()
+    assert "Prova ad avviare" in window.result_note.text()
+
+
+@pytest.mark.parametrize("outcome", ["failure", "cancelled"])
+def test_failed_or_cancelled_run_keeps_details_without_eject_advice(window, monkeypatch, outcome):
+    record_dialogs(monkeypatch)
+    window._set_running(True)
+    detail = "La scrittura si è fermata."
+    if outcome == "failure":
+        window._on_failure(detail)
+        title = "Installazione non riuscita"
+    else:
+        window._on_cancelled(detail)
+        title = "Installazione annullata"
+    window._set_running(False)
+    assert window.result_panel.isVisibleTo(window)
+    assert window.result_title.text() == title
+    assert window.result_detail.text() == detail
+    assert "espellilo" not in window.result_note.text()
+
+
 def test_the_requirements_button_writes_a_report(window, monkeypatch):
     monkeypatch.setattr(gui_app.QMessageBox, "information", staticmethod(lambda *a, **k: None))
     window._show_requirements()
@@ -820,7 +867,7 @@ def test_success_and_failure_in_both_languages(window, monkeypatch):
     window._on_success("fatto")
     window._on_failure("disco occupato")
     assert [entry[:2] for entry in shown] == [
-        ("information", "Completato"),
+        ("information", "Esito della macchina virtuale"),
         ("critical", "Installazione non riuscita"),
     ]
     from install_os_in_usb.core import i18n

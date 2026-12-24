@@ -45,6 +45,7 @@ def collect(worker: InstallWorker):
     worker.message.connect(messages.append)
     worker.finished_ok.connect(lambda t: results.append(("ok", t)))
     worker.failed.connect(lambda t: results.append(("ko", t)))
+    worker.cancelled.connect(lambda t: results.append(("cancelled", t)))
     return percentages, messages, results
 
 
@@ -54,8 +55,7 @@ def test_worker_emits_progress_and_success(qapp, request_obj):
     worker.run()
     assert percentages == [50, 100]
     assert "senza percentuale" in messages
-    assert results == [("ok", results[0][1])]
-    assert "Installazione completata" in results[0][1]
+    assert results == [("ok", "fatto")]
 
 
 def test_worker_reports_a_backend_error(qapp, request_obj):
@@ -73,13 +73,25 @@ def test_worker_reports_an_unexpected_error(qapp, request_obj):
     assert "imprevisto" in results[0][1]
 
 
-def test_worker_reports_cancellation_rather_than_success(qapp, request_obj):
-    backend = FakeBackend(cancelled=True)
-    worker = InstallWorker(request_obj, backend=backend)
+def test_worker_reports_cancellation_with_backend_detail(qapp, request_obj):
+    worker = InstallWorker(request_obj, backend=FakeBackend(cancelled=True))
     _, _, results = collect(worker)
     worker.run()
-    assert results[0][0] == "ko"
-    assert "annullata" in results[0][1]
+    assert results == [("cancelled", "fatto")]
+
+
+def test_worker_keeps_terminal_status_when_cleanup_adds_log_lines(qapp, request_obj):
+    class ClosedVm:
+        def run(self, request, progress):
+            progress(100, "Macchina virtuale chiusa. Nessun sistema avviabile.")
+            progress(None, "Disco rilasciato.")
+            return 0
+
+    _, messages, results = collect(worker := InstallWorker(request_obj, backend=ClosedVm()))
+    worker.run()
+    assert messages[-1] == "Disco rilasciato."
+    assert results == [("ok", "Macchina virtuale chiusa. Nessun sistema avviabile.")]
+
 
 
 def test_worker_forwards_cancel_to_the_backend(qapp, request_obj):

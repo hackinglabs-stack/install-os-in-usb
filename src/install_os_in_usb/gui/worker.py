@@ -13,6 +13,8 @@ from install_os_in_usb.backends import registry
 from install_os_in_usb.backends.base import BackendError, InstallRequest
 from install_os_in_usb.core.i18n import translate
 
+_COMPLETE = 100
+
 
 class InstallWorker(QThread):
     """Run one installation request and emit progress, messages and the result."""
@@ -21,10 +23,12 @@ class InstallWorker(QThread):
     message = Signal(str)
     finished_ok = Signal(str)
     failed = Signal(str)
+    cancelled = Signal(str)
 
     def __init__(self, request: InstallRequest, backend: object | None = None) -> None:
         super().__init__()
         self._request = request
+        self._final_report = ""
         # The engine follows the mode in the request; tests pass their own.
         self._backend = backend if backend is not None else registry.backend_for(request.mode)
 
@@ -44,10 +48,13 @@ class InstallWorker(QThread):
         if percent is not None:
             self.progress_changed.emit(percent)
         if text:
+            if percent == _COMPLETE:
+                self._final_report = text
             self.message.emit(text)
 
     def run(self) -> None:
         """QThread entry point: never let an exception escape the thread."""
+        self._final_report = ""
         try:
             self._backend.run(self._request, self._report)  # type: ignore[attr-defined]
         except BackendError as exc:
@@ -59,11 +66,11 @@ class InstallWorker(QThread):
             )
             return
         if getattr(self._backend, "cancelled", False):
-            self.failed.emit(translate("InstallWorker", "Installation cancelled by the user."))
-            return
-        self.finished_ok.emit(
-            translate(
-                "InstallWorker",
-                "Installation complete. You can unplug the drive and try it on another PC.",
+            self.cancelled.emit(
+                self._final_report
+                or translate("InstallWorker", "Installation cancelled by the user.")
             )
-        )
+            return
+        # The last 100% report describes the backend's outcome, including a VM
+        # that closed without an installed system. Cleanup can add later log lines.
+        self.finished_ok.emit(self._final_report)

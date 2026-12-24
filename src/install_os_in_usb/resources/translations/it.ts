@@ -11,10 +11,6 @@
         <source>Installation cancelled by the user.</source>
         <translation>Installazione annullata dall&apos;utente.</translation>
     </message>
-    <message>
-        <source>Installation complete. You can unplug the drive and try it on another PC.</source>
-        <translation>Installazione completata. Puoi estrarre il disco e provarlo su un altro PC.</translation>
-    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -391,6 +387,30 @@
         <translation>Identificatore del disco · {serial}</translation>
     </message>
     <message>
+        <source>The bytes read back from the drive match the image.</source>
+        <translation>I dati riletti dal disco corrispondono all&apos;immagine.</translation>
+    </message>
+    <message>
+        <source>The UEFI boot files were checked on the drive.</source>
+        <translation>I file di avvio UEFI sono stati verificati sul disco.</translation>
+    </message>
+    <message>
+        <source>Boot on a PC to verify startup. Before unplugging the drive, eject it from the operating system and wait for confirmation.</source>
+        <translation>Prova ad avviare il disco su un PC. Prima di scollegarlo, espellilo dal sistema operativo e attendi la conferma.</translation>
+    </message>
+    <message>
+        <source>Check the activity log for details.</source>
+        <translation>Consulta il registro attività per i dettagli.</translation>
+    </message>
+    <message>
+        <source>Installation cancelled</source>
+        <translation>Installazione annullata</translation>
+    </message>
+    <message>
+        <source>The drive may contain an incomplete installation.</source>
+        <translation>Il disco potrebbe contenere un&apos;installazione incompleta.</translation>
+    </message>
+    <message>
         <source>Erase and install</source>
         <translation>Cancella e installa</translation>
     </message>
@@ -489,6 +509,10 @@ Scrivi {word} per continuare:</translation>
     <message>
         <source>Completed</source>
         <translation>Completato</translation>
+    </message>
+    <message>
+        <source>Virtual machine result</source>
+        <translation>Esito della macchina virtuale</translation>
     </message>
     <message>
         <source>ERROR: {error}</source>
