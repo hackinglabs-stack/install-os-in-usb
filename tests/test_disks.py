@@ -359,6 +359,46 @@ def test_ensure_unchanged_refuses_an_unplugged_drive():
         disks.ensure_unchanged("/dev/sdz", picked.identity(), [])
 
 
+def test_ensure_unchanged_refuses_an_identical_stick_plugged_in_instead():
+    """#89: same model, same size, no serial: only the attach number differs."""
+    from dataclasses import replace
+
+    picked = replace(make_disk(8 * disks.GB), attach_id="17")
+    now = replace(picked, attach_id="18")
+    assert picked.serial == now.serial == ""
+    with pytest.raises(disks.BackendError, match="scollegato o sostituito"):
+        disks.ensure_unchanged("/dev/sdz", picked.identity(), [now])
+    # An attach number that cannot be read is unknown, not a difference.
+    disks.ensure_unchanged("/dev/sdz", picked.identity(), [replace(now, attach_id="")])
+
+
+def test_diskseq_is_read_from_sysfs(tmp_path):
+    (tmp_path / "sdb").mkdir()
+    (tmp_path / "sdb" / "diskseq").write_text("42\n")
+    (tmp_path / "sdc").mkdir()
+    (tmp_path / "sdc" / "diskseq").write_text("not a number\n")
+    assert disks._linux_diskseq("sdb", str(tmp_path)) == "42"
+    assert disks._linux_diskseq("sdc", str(tmp_path)) == ""
+    assert disks._linux_diskseq("sdd", str(tmp_path)) == ""  # kernel older than 5.15
+    for odd in ("", ".", "..", "../sdb", "sdb/../sdb"):
+        assert disks._linux_diskseq(odd, str(tmp_path)) == ""
+
+
+def test_linux_listing_carries_the_attach_number(monkeypatch):
+    monkeypatch.setattr(disks.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        disks.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(
+            cmd, 0, stdout=json.dumps(LSBLK_OUTPUT), stderr=""
+        ),
+    )
+    monkeypatch.setattr(disks, "_linux_diskseq", lambda name: {"sdb": "7"}.get(name, ""))
+    found = {d.device: d for d in disks.list_removable_disks()}
+    assert found["/dev/sdb"].identity().attach_id == "7"
+    assert found["/dev/sdc"].identity().attach_id == ""
+
+
 def test_ensure_unchanged_without_an_expectation_does_nothing(monkeypatch):
     monkeypatch.setattr(disks, "list_removable_disks", list)
     disks.ensure_unchanged("/dev/sdz", None)

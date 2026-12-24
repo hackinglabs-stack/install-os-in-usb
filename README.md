@@ -462,7 +462,8 @@ far, not with a real one ([#76](https://github.com/hackinglabs-stack/install-os-
   holding `/`, `/boot`, swap or a live session's medium; on Windows, the boot and
   system disks). It refuses the drive the ISO is stored on and a drive too small for
   the ISO, before asking for confirmation. Right before erasing, it reads the drive
-  again and stops if its serial number, size or model changed in the meantime.
+  again and stops if its serial number, size or model changed in the meantime, or,
+  on Linux, if it was unplugged and plugged in again (even an identical stick).
 - The Windows ISO must be obtained legally from Microsoft; this project does not distribute any operating system.
 - Running Windows from a USB drive (formerly "Windows To Go") is no longer officially supported by Microsoft: it can work, but without guarantees.
 

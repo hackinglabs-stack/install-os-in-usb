@@ -222,12 +222,14 @@ shift
 disk=
 size=
 serial=
+attach=
 pvs_of_drive=
 for arg in "$@"; do
   case $arg in
     disk:*) disk=${arg#disk:} ;;
     size:*) size=${arg#size:} ;;
     serial:*) serial=${arg#serial:} ;;
+    attach:*) attach=${arg#attach:} ;;
     lvm:*) pvs_of_drive="$pvs_of_drive ${arg#lvm:}" ;;
   esac
 done

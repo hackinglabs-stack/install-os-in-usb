@@ -478,7 +478,8 @@ con un sostituto del disco, non con un disco vero
   `/boot`, lo swap o il supporto di una sessione live; su Windows i dischi di avvio e
   di sistema). Rifiuta il disco su cui si trova la ISO e un disco troppo piccolo per
   la ISO, prima di chiedere conferma. Subito prima di cancellare rilegge il disco e si
-  ferma se nel frattempo sono cambiati numero di serie, dimensione o modello.
+  ferma se nel frattempo sono cambiati numero di serie, dimensione o modello o, su
+  Linux, se è stato scollegato e ricollegato (anche una chiavetta identica).
 - Il file ISO di Windows deve essere ottenuto legalmente dal sito Microsoft; questo progetto non distribuisce alcun sistema operativo.
 - L'esecuzione di Windows da disco USB (ex "Windows To Go") non è più supportata ufficialmente da Microsoft: può funzionare, ma senza garanzie.
 

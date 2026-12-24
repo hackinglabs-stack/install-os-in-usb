@@ -394,11 +394,15 @@ def test_the_script_checks_the_drive_first(tmp_path):
 
 
 def test_the_drive_identity_travels_to_the_script():
-    identity = DiskIdentity(model="Stick", size_bytes=16_000_000_000, serial="ABC 1")
+    identity = DiskIdentity(
+        model="Stick", size_bytes=16_000_000_000, serial="ABC 1", attach_id="42"
+    )
     assert iw.drivecheck.identity_args("/dev/sdz", identity) == [
-        "disk:/dev/sdz", "size:16000000000", "serial:ABC 1"
+        "disk:/dev/sdz", "size:16000000000", "serial:ABC 1", "attach:42"
     ]
-    assert iw.drivecheck.identity_args("/dev/sdz", None) == ["disk:/dev/sdz", "size:", "serial:"]
+    assert iw.drivecheck.identity_args("/dev/sdz", None) == [
+        "disk:/dev/sdz", "size:", "serial:", "attach:"
+    ]
 
 
 # ----------------------------------------------------------------------

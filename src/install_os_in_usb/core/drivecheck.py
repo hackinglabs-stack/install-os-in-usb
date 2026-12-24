@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from install_os_in_usb.backends.base import DiskIdentity
 
-# Shell code, run with ``set -u`` after ``disk``, ``size`` and ``serial`` are
-# set (empty means unknown).  Prints one line and exits 0 when the device is
-# not the confirmed drive - or no longer a removable or USB drive, the only
+# Shell code, run with ``set -u`` after ``disk``, ``size``, ``serial`` and
+# ``attach`` (the kernel's ``diskseq``) are set (empty means unknown).  Prints
+# one line and exits 0 when the device is not the confirmed drive - plugged in
+# again, or no longer a removable or USB drive, the only
 # kind the program offers - so the caller logs it and carries on; defines
 # ``trim`` and ``of_drive`` ("this partition is on the drive") for the rest
 # of the script.  LC_ALL=C: lsblk and dd are read by the script.
@@ -32,6 +33,11 @@ if [ -n "$serial" ] \
   echo "$disk is not the drive that was confirmed (another serial): nothing was done."
   exit 0
 fi
+if [ -n "$attach" ] \
+    && [ "$(trim "$(cat -- "/sys/block/${disk##*/}/diskseq" 2>/dev/null)")" != "$attach" ]; then
+  echo "$disk is not the drive that was confirmed (unplugged or replaced): nothing was done."
+  exit 0
+fi
 case " $(lsblk -dnro RM,TRAN -- "$disk" 2>/dev/null) " in
   " 1 "*|*" usb "*) ;;
   *)
@@ -47,7 +53,9 @@ of_drive() {
 
 
 def identity_args(device: str, expected: DiskIdentity | None) -> list[str]:
-    """``disk:``, ``size:`` and ``serial:`` arguments for a script with the check."""
+    """``disk:``, ``size:``, ``serial:`` and ``attach:`` arguments for a script
+    with the check."""
     size = expected.size_bytes if expected else 0
     serial = expected.serial if expected else ""
-    return [f"disk:{device}", f"size:{size or ''}", f"serial:{serial}"]
+    attach = expected.attach_id if expected else ""
+    return [f"disk:{device}", f"size:{size or ''}", f"serial:{serial}", f"attach:{attach}"]

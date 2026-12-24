@@ -21,7 +21,7 @@
 | `resources/` | The application icon and the translations (`translations/<lang>.ts`), shipped inside the package. |
 | `gui/app.py` | The single window: form, log, progress bar, confirmations. |
 | `gui/worker.py` | `QThread` that runs a backend and reports back through signals. |
-| `core/drivecheck.py` | The drive check every elevated shell script repeats after the password prompt: same size, same serial, partitions on that drive. |
+| `core/drivecheck.py` | The drive check every elevated shell script repeats after the password prompt: same size, same serial, same `diskseq` (not plugged in again), partitions on that drive. |
 | `core/disks.py` | Removable drive detection (`lsblk` on Linux, `Get-Disk` on Windows) and the checks that keep the program away from the wrong drive (see *Disk safety*). |
 | `core/privileges.py` | Elevation: `pkexec`/`sudo` on Linux, UAC on Windows; how this build was started, to say how to restart it as administrator. |
 | `core/unmount.py` | Releases the target drive before it is written to: unmounts it on Linux; on Windows takes it offline, or locks its volumes when Windows refuses (removable media). |
@@ -104,7 +104,10 @@ in `EFI\<vendor>\`, where nothing but `fbx64.efi` knows to look.
   Windows).
 - Right before a backend releases and erases the drive, `disks.ensure_unchanged()`
   reads it again and stops if the device now names a different drive (serial, size
-  or model changed) or is gone.
+  or model changed) or is gone. On Linux it also compares the kernel's `diskseq`,
+  which is new each time a drive is plugged in, so an identical stick without a
+  serial number plugged in instead is refused too (#89). Windows has no such number
+  in the check yet.
 
 ## Privilege handling
 

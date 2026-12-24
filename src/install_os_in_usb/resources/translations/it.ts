@@ -538,6 +538,10 @@ Vuoi interrompere e uscire?</translation>
         <translation>modello «{actual}» invece di «{expected}»</translation>
     </message>
     <message>
+        <source>unplugged or replaced since you chose it</source>
+        <translation>scollegato o sostituito dopo che l&apos;hai scelto</translation>
+    </message>
+    <message>
         <source>The drive {device} is no longer connected, or no longer among the USB drives that can be erased. Plug it in again, press &quot;Refresh&quot; and try again.</source>
         <translation>Il disco {device} non è più collegato, o non è più tra i dischi USB che si possono cancellare. Ricollegalo, premi «Aggiorna» e riprova.</translation>
     </message>
