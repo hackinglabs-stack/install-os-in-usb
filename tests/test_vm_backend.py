@@ -267,6 +267,8 @@ def test_validate_request_accepts_a_sane_request(fake_iso):
 class FakeProcess:
     """A stand-in for a QEMU process, with no process involved."""
 
+    pid = 4242
+
     def __init__(self, lines: list[str] | None = None, returncode: int = 0) -> None:
         self.stdout = iter(lines or [])
         self._returncode = returncode
@@ -671,6 +673,162 @@ def test_qemu_is_stopped_before_the_drive_is_given_back_if_its_output_breaks(
     with pytest.raises(UnicodeDecodeError):
         patched_vm.run(make_request(fake_iso), lambda p, m: None)
     assert order == ["qemu stopped", "restore"]
+
+
+# ----------------------------------------------------------------------
+# QEMU ends with the program while a stick's volumes are locked (#86)
+# ----------------------------------------------------------------------
+class FakeJob:
+    """A stand-in for winjob.KillOnCloseJob that writes down what is done to it."""
+
+    def __init__(self, order: list[str], refuse_add: OSError | None = None) -> None:
+        self.order = order
+        self.refuse_add = refuse_add
+        order.append("job made")
+
+    def add(self, pid: int) -> None:
+        if self.refuse_add is not None:
+            raise self.refuse_add
+        self.order.append(f"qemu {pid} added")
+
+    def close(self) -> None:
+        self.order.append("job closed")
+
+
+@pytest.fixture
+def locked_stick(patched_vm, monkeypatch):
+    """A run on Windows whose drive is a stick with its volumes locked."""
+    order: list[str] = []
+    monkeypatch.setattr(vm.unmount, "holds_locks", lambda device: True)
+    monkeypatch.setattr(vm.unmount, "restore_disk", lambda device: order.append("restore") or [])
+
+    class Qemu(FakeProcess):
+        def wait(self, timeout=None):
+            order.append("qemu exited")
+            return super().wait(timeout)
+
+    def launch(elevated):
+        order.append("qemu started")
+        return Qemu(["Booting from DVD/CD..."])
+
+    monkeypatch.setattr(vm.VmBackend, "_launch_qemu", staticmethod(launch))
+    return order
+
+
+def test_qemu_runs_in_a_job_while_the_program_holds_the_sticks_locks(
+    patched_vm, monkeypatch, fake_iso, locked_stick
+):
+    order = locked_stick
+    monkeypatch.setattr(vm.winjob, "KillOnCloseJob", lambda: FakeJob(order))
+    messages: list[str] = []
+    assert patched_vm.run(make_request(fake_iso), lambda p, m: messages.append(m)) == 0
+    # Made before QEMU starts, closed before the volumes are let go.
+    assert order == [
+        "job made", "qemu started", "qemu 4242 added", "qemu exited", "job closed", "restore",
+    ]
+    assert not any("Attenzione" in m and "QEMU" in m for m in messages)
+
+
+def test_the_job_is_closed_even_when_qemu_cannot_start(
+    patched_vm, monkeypatch, fake_iso, locked_stick
+):
+    order = locked_stick
+    monkeypatch.setattr(vm.winjob, "KillOnCloseJob", lambda: FakeJob(order))
+
+    def boom(elevated):
+        raise BackendError("Impossibile avviare QEMU: file non trovato")
+
+    monkeypatch.setattr(vm.VmBackend, "_launch_qemu", staticmethod(boom))
+    with pytest.raises(BackendError):
+        patched_vm.run(make_request(fake_iso), lambda p, m: None)
+    assert order == ["job made", "job closed", "restore"]
+
+
+def test_no_job_when_the_program_holds_no_locks(patched_vm, monkeypatch, fake_iso):
+    # A disk taken offline stays offline if the program ends, and on Linux
+    # nothing is held: those runs behave as before.
+    def no_job():
+        raise AssertionError("no job is needed")
+
+    monkeypatch.setattr(vm.winjob, "KillOnCloseJob", no_job)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess())
+    messages: list[str] = []
+    assert patched_vm.run(make_request(fake_iso), lambda p, m: messages.append(m)) == 0
+    assert not any("QEMU a questo programma" in m for m in messages)
+
+
+def test_a_job_windows_will_not_make_is_reported_and_the_run_goes_on(
+    patched_vm, monkeypatch, fake_iso, locked_stick
+):
+    order = locked_stick
+
+    def refused():
+        raise OSError("Accesso negato.")
+
+    monkeypatch.setattr(vm.winjob, "KillOnCloseJob", refused)
+    messages: list[str] = []
+    assert patched_vm.run(make_request(fake_iso), lambda p, m: messages.append(m)) == 0
+    assert order == ["qemu started", "qemu exited", "restore"]
+    assert (
+        "Attenzione: Windows non ha legato QEMU a questo programma (Accesso negato). Se il "
+        "programma si chiude all'improvviso mentre la macchina virtuale è in funzione, "
+        "chiudi anche la finestra della macchina virtuale e ricomincia."
+    ) in messages
+
+
+def test_qemu_left_out_of_the_job_is_reported_and_the_job_dropped(
+    patched_vm, monkeypatch, fake_iso, locked_stick
+):
+    order = locked_stick
+    monkeypatch.setattr(
+        vm.winjob, "KillOnCloseJob", lambda: FakeJob(order, OSError("Accesso negato."))
+    )
+    messages: list[str] = []
+    assert patched_vm.run(make_request(fake_iso), lambda p, m: messages.append(m)) == 0
+    # QEMU is not in it, so closing it at once ends nothing.
+    assert order == ["job made", "qemu started", "job closed", "qemu exited", "restore"]
+    assert any("Windows non ha legato QEMU" in m for m in messages)
+
+
+def test_a_qemu_that_already_exited_needs_no_word_about_the_job(
+    patched_vm, monkeypatch, fake_iso, locked_stick
+):
+    order = locked_stick
+    monkeypatch.setattr(
+        vm.winjob,
+        "KillOnCloseJob",
+        lambda: FakeJob(order, OSError("Accesso negato.")),
+    )
+    monkeypatch.setattr(
+        vm.VmBackend,
+        "_launch_qemu",
+        staticmethod(lambda elevated: ExitedProcess(["qemu: could not open disk"], 1)),
+    )
+    messages: list[str] = []
+    with pytest.raises(BackendError):
+        patched_vm.run(make_request(fake_iso), lambda p, m: messages.append(m))
+    assert not any("legato QEMU" in m for m in messages)
+
+
+def test_qemu_started_through_uac_cannot_be_held_and_the_log_says_so(
+    patched_vm, monkeypatch, fake_iso, locked_stick
+):
+    # The job would hold the PowerShell wrapper, not the elevated QEMU.
+    order = locked_stick
+
+    def no_job():
+        raise AssertionError("the job would hold the wrong process")
+
+    monkeypatch.setattr(vm.winjob, "KillOnCloseJob", no_job)
+    monkeypatch.setattr(
+        vm.privileges,
+        "elevate_command",
+        lambda cmd, env=None: ["powershell", "-NoProfile", "-Command", "Start-Process"],
+    )
+    messages: list[str] = []
+    assert patched_vm.run(make_request(fake_iso), lambda p, m: messages.append(m)) == 0
+    assert order == ["qemu started", "qemu exited", "restore"]
+    assert any("Controllo dell'account utente" in m for m in messages)
 
 
 def test_a_half_failed_release_is_still_given_back(patched_vm, monkeypatch, fake_iso):

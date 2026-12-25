@@ -368,8 +368,11 @@ and keeps them locked until the virtual machine closes
 any window showing the stick's files before you start: if a program keeps one of its
 volumes in use, the installation stops before anything is written. When the virtual
 machine closes, Windows may offer to format partitions of the drive it cannot read;
-choose **Cancel**. Locking a stick for the virtual machine has been tested only with
-stand-ins so far, not with a real stick.
+choose **Cancel**. If the program itself closes while the virtual machine is
+running, the virtual machine closes with it, because the stick would no longer be
+locked ([#86](https://github.com/hackinglabs-stack/install-os-in-usb/issues/86)).
+Locking a stick for the virtual machine has been tested only with stand-ins so far,
+not with a real stick.
 
 ## Using offline Debian/Ubuntu mode
 

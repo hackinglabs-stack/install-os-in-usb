@@ -309,6 +309,17 @@ def _lock_instead(number: int, reason: str, stop: Callable[[], bool]) -> list[st
     return messages
 
 
+def holds_locks(device: str) -> bool:
+    """Whether :func:`release_disk` left ``device``'s volumes locked by this program.
+
+    Only then does the drive depend on the program staying alive until
+    :func:`restore_disk`: a disk taken offline stays offline whatever
+    happens to the program.
+    """
+    number = windows_disk_number(device)
+    return number is not None and number in _held
+
+
 def restore_disk(device: str) -> list[str]:
     """Undo :func:`release_disk` where the platform needs it.
 
