@@ -413,13 +413,13 @@ def test_verbose_mode_shows_the_qemu_output(window):
 
 def test_failures_are_written_to_the_log(window, monkeypatch):
     monkeypatch.setattr(gui_app.QMessageBox, "critical", staticmethod(lambda *a, **k: None))
-    window._on_failure("disco occupato")
+    window._on_failure(gui_app.InstallResult("disco occupato"))
     assert "ERRORE: disco occupato" in window.log.toPlainText()
 
 
 def test_success_fills_the_progress_bar(window, monkeypatch):
     monkeypatch.setattr(gui_app.QMessageBox, "information", staticmethod(lambda *a, **k: None))
-    window._on_success("tutto a posto")
+    window._on_success(gui_app.InstallResult("tutto a posto"))
     assert window.progress.value() == 100
 
 
@@ -427,7 +427,9 @@ def test_success_fills_the_progress_bar(window, monkeypatch):
 def test_result_survives_unlock_and_clears_when_form_changes(window, monkeypatch, change):
     record_dialogs(monkeypatch)
     window._set_running(True)
-    window._on_success("La macchina virtuale è chiusa. Il disco non è avviabile.")
+    window._on_success(
+        gui_app.InstallResult("La macchina virtuale è chiusa. Il disco non è avviabile.")
+    )
     window._set_running(False)
     assert window.result_panel.isVisibleTo(window)
     assert window.result_title.text() == "Esito della macchina virtuale"
@@ -444,12 +446,41 @@ def test_result_survives_unlock_and_clears_when_form_changes(window, monkeypatch
     assert not window.result_panel.isVisibleTo(window)
 
 
-def test_image_success_names_readback_verification(window, monkeypatch):
+def test_image_result_keeps_only_verification_and_notes_reported_by_backend(window, monkeypatch):
     record_dialogs(monkeypatch)
     select_mode(window, InstallMode.IMAGE)
-    window._on_success("Immagine scritta.")
-    assert "riletti dal disco" in window.result_detail.text()
-    assert "Prova ad avviare" in window.result_note.text()
+    message = "Immagine scritta."
+    window._on_success(gui_app.InstallResult(message))
+    assert window.result_detail.text() == message
+    window._on_success(gui_app.InstallResult(message, (
+        "I dati riletti dal disco corrispondono all'immagine.",
+        "Usa il menu di avvio USB al primo avvio.",
+    )))
+    assert "corrispondono all'immagine" in window.result_detail.text()
+    assert "menu di avvio USB" in window.result_detail.text()
+
+
+def test_secure_boot_limit_stays_visible_when_the_log_is_closed(window, monkeypatch):
+    record_dialogs(monkeypatch)
+    select_mode(window, InstallMode.LINUX_OFFLINE)
+    window._set_running(True)
+    window._on_success(gui_app.InstallResult("Installazione completata.", (
+        "Il disco potrebbe non avviarsi con Secure Boot attivo.",
+        "Verificata la presenza del file di avvio UEFI sul disco.",
+    )))
+    window._set_running(False)
+    window.log_btn.setChecked(False)
+    assert window.result_detail.isVisibleTo(window)
+    assert "Secure Boot attivo" in window.result_detail.text()
+
+
+def test_cancelled_verification_does_not_claim_the_write_was_incomplete(window, monkeypatch):
+    record_dialogs(monkeypatch)
+    select_mode(window, InstallMode.IMAGE)
+    detail = "L'immagine è stata scritta ma la rilettura è stata annullata."
+    window._on_cancelled(gui_app.InstallResult(detail))
+    assert window.result_detail.text() == detail
+    assert "incompleta" not in window.result_note.text()
 
 
 @pytest.mark.parametrize("outcome", ["failure", "cancelled"])
@@ -458,10 +489,10 @@ def test_failed_or_cancelled_run_keeps_details_without_eject_advice(window, monk
     window._set_running(True)
     detail = "La scrittura si è fermata."
     if outcome == "failure":
-        window._on_failure(detail)
+        window._on_failure(gui_app.InstallResult(detail))
         title = "Installazione non riuscita"
     else:
-        window._on_cancelled(detail)
+        window._on_cancelled(gui_app.InstallResult(detail))
         title = "Installazione annullata"
     window._set_running(False)
     assert window.result_panel.isVisibleTo(window)
@@ -864,8 +895,8 @@ def test_the_save_log_dialogs_in_english(english_window, tmp_path, monkeypatch):
 
 def test_success_and_failure_in_both_languages(window, monkeypatch):
     shown = record_dialogs(monkeypatch)
-    window._on_success("fatto")
-    window._on_failure("disco occupato")
+    window._on_success(gui_app.InstallResult("fatto"))
+    window._on_failure(gui_app.InstallResult("disco occupato"))
     assert [entry[:2] for entry in shown] == [
         ("information", "Esito della macchina virtuale"),
         ("critical", "Installazione non riuscita"),
@@ -873,7 +904,7 @@ def test_success_and_failure_in_both_languages(window, monkeypatch):
     from install_os_in_usb.core import i18n
 
     i18n.install("en")
-    window._on_failure("drive busy")
+    window._on_failure(gui_app.InstallResult("drive busy"))
     assert shown[-1][:2] == ("critical", "Installation failed")
     assert "ERROR: drive busy" in window.log.toPlainText()
 

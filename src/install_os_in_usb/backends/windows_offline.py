@@ -48,6 +48,7 @@ from install_os_in_usb.backends.base import (
     InstallRequest,
     ProgressCallback,
     Requirement,
+    ResultDetail,
 )
 from install_os_in_usb.core import disks, esp, privileges, proc, unmount
 from install_os_in_usb.core.i18n import translate
@@ -820,14 +821,12 @@ class WindowsOfflineBackend:
         try:
             self._powershell(f"Write-VolumeCache -DriveLetter {letters}")
         except BackendError as exc:
-            progress(
-                None,
-                translate(
-                    "windows_offline",
-                    "Warning: writing the cache failed ({error}). Before unplugging the "
-                    'drive, use "Safely Remove Hardware".',
-                ).format(error=exc),
-            )
+            warning = translate(
+                "windows_offline",
+                "Warning: writing the cache failed ({error}). Before unplugging the "
+                'drive, use "Safely Remove Hardware".',
+            ).format(error=exc)
+            progress(None, ResultDetail(warning))
 
     # ------------------------------------------------------------------
     def _cleanup(self, progress: ProgressCallback) -> None:

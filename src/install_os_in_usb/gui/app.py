@@ -51,7 +51,7 @@ from install_os_in_usb.backends.base import (
 from install_os_in_usb.core import disks, hostsettings, i18n, privileges, report
 from install_os_in_usb.core.i18n import format_decimal, translate
 from install_os_in_usb.gui.desktop import DriveArt, dark_palette, label, theme
-from install_os_in_usb.gui.worker import InstallWorker
+from install_os_in_usb.gui.worker import InstallResult, InstallWorker
 
 _VISIBLE_SERIAL_DIGITS = 4
 
@@ -433,6 +433,9 @@ class MainWindow(QMainWindow):
         for widget in (self.result_title, self.result_detail, self.result_note):
             result.addWidget(widget)
         self.result_detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        # A long digest must wrap without widening the whole scroll area.
+        self.result_detail.setMinimumWidth(1)
+        self.result_detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._clear_result()
         summary.addWidget(self.result_panel)
         self.start_btn = QPushButton(translate("MainWindow", "Review and confirm"))
@@ -1151,48 +1154,45 @@ class MainWindow(QMainWindow):
         self.result_detail.clear()
         self.result_note.clear()
 
-    def _show_result(self, title: str, detail: str, note: str) -> None:
+    def _show_result(self, title: str, result: InstallResult, note: str) -> None:
         self.result_title.setText(title)
+        detail = "\n\n".join(filter(None, (result.text, *result.details)))
         self.result_detail.setText(detail)
         self.result_detail.setVisible(bool(detail))
         self.result_note.setText(note)
         self.result_panel.show()
 
-    def _on_success(self, text: str) -> None:
+    def _on_success(self, result: InstallResult) -> None:
         self.progress.setValue(100)
-        title = translate("MainWindow", "Completed")
-        mode = InstallMode(self.mode_combo.currentData())
-        if mode is InstallMode.VM:
-            title = translate("MainWindow", "Virtual machine result")
-        elif mode is InstallMode.IMAGE and text:
-            text = translate("MainWindow", "The bytes read back from the drive match the image.")
-        elif mode is InstallMode.LINUX_OFFLINE and text:
-            text = translate("MainWindow", "The UEFI boot files were checked on the drive.")
+        title = (
+            translate("MainWindow", "Virtual machine result")
+            if self.mode_combo.currentData() == InstallMode.VM.value
+            else translate("MainWindow", "Completed")
+        )
         note = translate(
             "MainWindow",
             "Boot on a PC to verify startup. Before unplugging the drive, eject it from the "
             "operating system and wait for confirmation.",
         )
-        self._show_result(title, text, note)
-        QMessageBox.information(self, title, "\n\n".join(part for part in (text, note) if part))
+        self._show_result(title, result, note)
+        # Keep the dialog compact. The full report remains in the summary.
+        QMessageBox.information(self, title, result.text or title)
 
-    def _on_failure(self, text: str) -> None:
+    def _on_failure(self, result: InstallResult) -> None:
         title = translate("MainWindow", "Installation failed")
-        self._log(translate("MainWindow", "ERROR: {error}").format(error=text))
+        self._log(translate("MainWindow", "ERROR: {error}").format(error=result.text))
         self._show_result(
-            title, text, translate("MainWindow", "Check the activity log for details.")
+            title, result, translate("MainWindow", "Check the activity log for details.")
         )
-        QMessageBox.critical(self, title, text)
+        QMessageBox.critical(self, title, result.text)
 
-    def _on_cancelled(self, text: str) -> None:
+    def _on_cancelled(self, result: InstallResult) -> None:
         title = translate("MainWindow", "Installation cancelled")
         self._show_result(
-            title,
-            text,
-            translate("MainWindow", "The drive may contain an incomplete installation."),
+            title, result, translate("MainWindow", "Check the activity log for details.")
         )
-        self._log(text)
-        QMessageBox.information(self, title, text)
+        self._log(result.text)
+        QMessageBox.information(self, title, result.text)
 
     # ------------------------------------------------------------------
     def _set_running(self, running: bool) -> None:

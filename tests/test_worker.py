@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from install_os_in_usb.backends.base import BackendError, InstallRequest
-from install_os_in_usb.gui.worker import InstallWorker
+from install_os_in_usb.backends.base import BackendError, InstallRequest, ResultDetail
+from install_os_in_usb.gui.worker import InstallResult, InstallWorker
 
 
 class FakeBackend:
@@ -40,7 +40,7 @@ def request_obj(fake_iso):
 def collect(worker: InstallWorker):
     percentages: list[int] = []
     messages: list[str] = []
-    results: list[tuple[str, str]] = []
+    results: list[tuple[str, InstallResult]] = []
     worker.progress_changed.connect(percentages.append)
     worker.message.connect(messages.append)
     worker.finished_ok.connect(lambda t: results.append(("ok", t)))
@@ -55,14 +55,14 @@ def test_worker_emits_progress_and_success(qapp, request_obj):
     worker.run()
     assert percentages == [50, 100]
     assert "senza percentuale" in messages
-    assert results == [("ok", "fatto")]
+    assert results == [("ok", InstallResult("fatto"))]
 
 
 def test_worker_reports_a_backend_error(qapp, request_obj):
     worker = InstallWorker(request_obj, backend=FakeBackend(error=BackendError("disco occupato")))
     _, _, results = collect(worker)
     worker.run()
-    assert results == [("ko", "disco occupato")]
+    assert results == [("ko", InstallResult("disco occupato"))]
 
 
 def test_worker_reports_an_unexpected_error(qapp, request_obj):
@@ -70,14 +70,14 @@ def test_worker_reports_an_unexpected_error(qapp, request_obj):
     _, _, results = collect(worker)
     worker.run()
     assert results[0][0] == "ko"
-    assert "imprevisto" in results[0][1]
+    assert "imprevisto" in results[0][1].text
 
 
 def test_worker_reports_cancellation_with_backend_detail(qapp, request_obj):
     worker = InstallWorker(request_obj, backend=FakeBackend(cancelled=True))
     _, _, results = collect(worker)
     worker.run()
-    assert results == [("cancelled", "fatto")]
+    assert results == [("cancelled", InstallResult("fatto"))]
 
 
 def test_worker_keeps_terminal_status_when_cleanup_adds_log_lines(qapp, request_obj):
@@ -90,8 +90,36 @@ def test_worker_keeps_terminal_status_when_cleanup_adds_log_lines(qapp, request_
     _, messages, results = collect(worker := InstallWorker(request_obj, backend=ClosedVm()))
     worker.run()
     assert messages[-1] == "Disco rilasciato."
-    assert results == [("ok", "Macchina virtuale chiusa. Nessun sistema avviabile.")]
+    assert results == [("ok", InstallResult("Macchina virtuale chiusa. Nessun sistema avviabile."))]
 
+
+def test_worker_keeps_selected_details_from_the_backend(qapp, request_obj):
+    class CheckedImage:
+        def run(self, request, progress):
+            progress(
+                None,
+                ResultDetail(
+                    "Rilettura verificata. SHA-256 1234.", summary="Rilettura verificata."
+                ),
+            )
+            progress(None, "Messaggio riservato al registro.")
+            progress(None, ResultDetail("Nota per il primo avvio."))
+            progress(100, ResultDetail("Immagine scritta."))
+            return 0
+
+    worker = InstallWorker(request_obj, backend=CheckedImage())
+    _, messages, results = collect(worker)
+    worker.run()
+    assert "Messaggio riservato al registro." in messages
+    assert "Rilettura verificata. SHA-256 1234." in messages
+    assert results == [
+        (
+            "ok",
+            InstallResult(
+                "Immagine scritta.", ("Rilettura verificata.", "Nota per il primo avvio.")
+            ),
+        )
+    ]
 
 
 def test_worker_forwards_cancel_to_the_backend(qapp, request_obj):
