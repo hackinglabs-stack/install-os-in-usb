@@ -20,6 +20,7 @@
 | `selftest.py` | `--self-test`: proves a build of the program can start. |
 | `resources/` | The application icon and the translations (`translations/<lang>.ts`), shipped inside the package. |
 | `gui/app.py` | The single window: form, log, progress bar, confirmations. |
+| `gui/desktop.py` | The window's look: its own light and dark themes, held to WCAG 2.2 AA contrast by tests, and, when the system asks for high contrast, sizes and spacing only, in the system's colours (Qt 6.10+ on every platform; on Windows the flag is also read directly). |
 | `gui/worker.py` | `QThread` that runs a backend and reports back through signals. |
 | `core/drivecheck.py` | The drive check every elevated shell script repeats after the password prompt: same size, same serial, partitions on that drive. |
 | `core/disks.py` | Removable drive detection (`lsblk` on Linux, `Get-Disk` on Windows) and the checks that keep the program away from the wrong drive (see *Disk safety*). |

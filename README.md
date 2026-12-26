@@ -239,6 +239,9 @@ work are tracked in [#78](https://github.com/hackinglabs-stack/install-os-in-usb
 |---|---|
 | ![Confirmation](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-5-confirm.png) | ![Dark theme](https://raw.githubusercontent.com/hackinglabs-stack/install-os-in-usb/main/docs/img/preview-6-dark-theme.png) |
 
+With a high-contrast theme turned on in the system, the window keeps the system's
+colours and drops its own theme and illustration.
+
 ## How it works
 
 Four modes: one that works for every system, two offline ones that write the drive

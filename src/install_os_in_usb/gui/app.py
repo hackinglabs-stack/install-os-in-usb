@@ -50,6 +50,7 @@ from install_os_in_usb.backends.base import (
 )
 from install_os_in_usb.core import disks, hostsettings, i18n, privileges, report
 from install_os_in_usb.core.i18n import format_decimal, translate
+from install_os_in_usb.gui import desktop
 from install_os_in_usb.gui.desktop import DriveArt, dark_palette, label, theme
 from install_os_in_usb.gui.worker import InstallWorker
 
@@ -88,8 +89,10 @@ class MainWindow(QMainWindow):
         self._busy = False
         self._launch = False
         self._dark = dark_palette(self.palette())
+        self._high_contrast = desktop.high_contrast()
         self._build_desktop()
         self._apply_theme()
+        self._follow_contrast_changes()
         self._refresh_disks()
         hint = privileges.privilege_hint()
         if hint:
@@ -207,23 +210,47 @@ class MainWindow(QMainWindow):
         self._dark = not self._dark
         self._apply_theme()
 
+    def _follow_contrast_changes(self) -> None:
+        """Switch to or from the system's colours when high contrast is turned on or off."""
+        hints = QApplication.styleHints()
+        accessibility = getattr(hints, "accessibility", None)
+        if accessibility is not None:
+            accessibility().contrastPreferenceChanged.connect(self._contrast_changed)
+
+    def _contrast_changed(self, *_args: object) -> None:
+        self._high_contrast = desktop.high_contrast()
+        self._apply_theme()
+
     def _apply_theme(self) -> None:
+        if self._high_contrast:
+            # The system's high-contrast colours win over the program's (#88):
+            # its palette, untouched, and a style sheet with sizes only.  The
+            # theme button would bring the program's colours back, so it goes;
+            # so does the illustration, drawn in colours of its own.
+            self.theme_btn.hide()
+            self.drive_art.hide()
+            self.setPalette(QApplication.palette())
+            self.setStyleSheet(desktop.layout_sheet())
+            return
+        self.theme_btn.show()
+        self.drive_art.show()
         self.theme_btn.setText(
             translate("MainWindow", "Light theme")
             if self._dark
             else translate("MainWindow", "Dark theme")
         )
+        c = desktop.colours(self._dark)
         palette = QApplication.palette()
-        for role, dark, light in (
-            (QPalette.ColorRole.Window, "#192639", "#ffffff"),
-            (QPalette.ColorRole.Base, "#192639", "#ffffff"),
-            (QPalette.ColorRole.Button, "#203149", "#f4f7fc"),
-            (QPalette.ColorRole.Text, "#eff5ff", "#152741"),
-            (QPalette.ColorRole.WindowText, "#eff5ff", "#152741"),
-            (QPalette.ColorRole.ButtonText, "#eff5ff", "#152741"),
-            (QPalette.ColorRole.PlaceholderText, "#b3c5db", "#50647e"),
+        for role, colour in (
+            (QPalette.ColorRole.Window, c["paper"]),
+            (QPalette.ColorRole.Base, c["paper"]),
+            (QPalette.ColorRole.Button, c["soft"]),
+            (QPalette.ColorRole.Text, c["ink"]),
+            (QPalette.ColorRole.WindowText, c["ink"]),
+            (QPalette.ColorRole.ButtonText, c["ink"]),
+            (QPalette.ColorRole.PlaceholderText, c["muted"]),
         ):
-            palette.setColor(role, QColor(dark if self._dark else light))
+            palette.setColor(role, QColor(colour))
         self.setPalette(palette)
         self.drive_art.dark = self._dark
         self.drive_art.update()

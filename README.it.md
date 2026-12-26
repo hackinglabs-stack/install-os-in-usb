@@ -248,6 +248,9 @@ Questa funzione non è ancora disponibile: lo studio e lo sviluppo sono seguiti 
 |---|---|
 | ![Conferma](docs/img/anteprima-5-conferma.png) | ![Tema scuro](docs/img/anteprima-6-tema-scuro.png) |
 
+Se nel sistema è attivo un tema ad alto contrasto, la finestra mantiene i colori del
+sistema e lascia da parte il proprio tema e l'illustrazione.
+
 ## Come funziona
 
 Quattro modalità: una comune a tutti i sistemi, due offline che scrivono il disco

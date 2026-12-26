@@ -20,6 +20,7 @@
 | `selftest.py` | `--self-test`: dimostra che una build del programma riesce ad avviarsi. |
 | `resources/` | L'icona del programma e le traduzioni (`translations/<lingua>.ts`), distribuite dentro il pacchetto. |
 | `gui/app.py` | L'unica finestra: modulo, registro, barra di avanzamento, conferme. |
+| `gui/desktop.py` | L'aspetto della finestra: i suoi temi chiaro e scuro, con il contrasto WCAG 2.2 AA verificato dai test, e, quando il sistema chiede l'alto contrasto, solo dimensioni e spaziature, con i colori del sistema (Qt 6.10+ su ogni piattaforma; su Windows l'impostazione viene letta anche direttamente). |
 | `gui/worker.py` | `QThread` che esegue un backend e riporta i risultati con i segnali. |
 | `core/drivecheck.py` | Il controllo del disco che ogni script shell con privilegi ripete dopo la richiesta della password: stessa dimensione, stesso numero di serie, partizioni su quel disco. |
 | `core/disks.py` | Rilevazione dei dischi rimovibili (`lsblk` su Linux, `Get-Disk` su Windows) e i controlli che tengono il programma lontano dal disco sbagliato (vedi *Sicurezza dei dischi*). |

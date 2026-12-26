@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import ctypes
+import os
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QColor,
+    QGuiApplication,
     QLinearGradient,
     QPainter,
     QPaintEvent,
@@ -30,16 +34,38 @@ def label(text: str = "", role: str = "", *, wrap: bool = True) -> QLabel:
     return result
 
 
+# Every colour of the program's own light and dark themes, by role.  Text
+# colours are paired with the backgrounds they are drawn on in
+# tests/test_gui_theme.py, which holds them to WCAG 2.2 AA: 4.5:1 for text,
+# 3:1 for "line", the border that shows where a control is.  "edge" only
+# separates cards and sections, which are not controls.
+_COLOURS: dict[bool, dict[str, str]] = {
+    True: {
+        "canvas": "#0e1726", "paper": "#192639", "ink": "#eff5ff", "muted": "#b3c5db",
+        "edge": "#364963", "line": "#7088a8", "accent": "#a9caff", "tint": "#223f67",
+        "soft": "#203149", "amber": "#ffda98", "warm": "#442f1c", "green": "#8ce4c7",
+        "mint": "#163d35",
+    },
+    False: {
+        "canvas": "#f1f5fa", "paper": "#ffffff", "ink": "#152741", "muted": "#50647e",
+        "edge": "#d5dfeb", "line": "#76899f", "accent": "#124fb8", "tint": "#e7f0ff",
+        "soft": "#f4f7fc", "amber": "#824300", "warm": "#fff3de", "green": "#086345",
+        "mint": "#e1f6ed",
+    },
+}
+
+
+def colours(dark: bool) -> dict[str, str]:
+    """The colours of the program's own dark or light theme, by role."""
+    return dict(_COLOURS[dark])
+
+
 def theme(dark: bool) -> str:
     """Keep styling scoped to the program. Native file dialogs retain their own theme."""
-    if dark:
-        canvas, paper, ink, muted = "#0e1726", "#192639", "#eff5ff", "#b3c5db"
-        edge, accent, tint, soft = "#364963", "#a9caff", "#223f67", "#203149"
-        amber, warm, green, mint = "#ffda98", "#442f1c", "#8ce4c7", "#163d35"
-    else:
-        canvas, paper, ink, muted = "#f1f5fa", "#ffffff", "#152741", "#50647e"
-        edge, accent, tint, soft = "#d5dfeb", "#124fb8", "#e7f0ff", "#f4f7fc"
-        amber, warm, green, mint = "#824300", "#fff3de", "#086345", "#e1f6ed"
+    c = colours(dark)
+    canvas, paper, ink, muted = c["canvas"], c["paper"], c["ink"], c["muted"]
+    edge, line, accent, tint, soft = c["edge"], c["line"], c["accent"], c["tint"], c["soft"]
+    amber, warm, green, mint = c["amber"], c["warm"], c["green"], c["mint"]
     return f"""
     QWidget#canvas, QScrollArea#workspace {{ background: {canvas}; border: 0; }}
     QFrame#card, QDialog#confirmation {{ background: {paper}; border: 1px solid {edge};
@@ -59,7 +85,7 @@ def theme(dark: bool) -> str:
     QLabel#beta {{ color: {amber}; }}
     QFrame#rule {{ background: {edge}; border: 0; }}
     QPushButton, QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {{
-        background: {paper}; border: 1px solid {edge}; border-radius: 8px;
+        background: {paper}; border: 1px solid {line}; border-radius: 8px;
         padding: 7px 10px; selection-background-color: #185bcf; selection-color: white;
     }}
     QPushButton {{ font-weight: 600; padding: 8px 14px; }}
@@ -88,6 +114,102 @@ def theme(dark: bool) -> str:
         border: 2px solid {accent}; }}
     QPushButton#primary:focus, QPushButton#erase:focus {{ border: 2px solid {ink}; }}
     """
+
+
+
+
+def layout_sheet() -> str:
+    """The program's sizes and spacing in the system's own colours, for high contrast.
+
+    With a high-contrast theme on, every colour comes from the system palette,
+    named by role (``palette(text)``, ``palette(highlight)``): the program adds
+    none of its own.  Borders are kept, drawn in the text colour, so that
+    fields, buttons, check boxes and the drive warning stay outlined even where
+    the style would draw them in a shade of the background.  Text keeps the
+    palette's own colours, so a disabled control shows the system's disabled
+    text; its border turns dashed, a cue that does not rely on colour.
+    """
+    return """
+    QLabel#heading { font-weight: 700; font-size: 19pt; }
+    QLabel#brand, QLabel#model { font-size: 13pt; font-weight: 700; }
+    QLabel#title { font-size: 11pt; font-weight: 650; }
+    QFrame#card, QDialog#confirmation { border: 1px solid palette(window-text);
+        border-radius: 15px; }
+    QLabel#number, QLabel#tag, QLabel#selected { border: 1px solid palette(window-text);
+        border-radius: 7px; padding: 4px 8px; font-weight: 650; }
+    QLabel#notice { border: 2px solid palette(window-text); border-radius: 8px;
+        padding: 9px; font-weight: 600; }
+    QPushButton, QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {
+        background: palette(base); border: 1px solid palette(text);
+        border-radius: 8px; padding: 7px 10px; }
+    QPushButton { background: palette(button); border-color: palette(button-text);
+        font-weight: 600; padding: 8px 14px; }
+    QPushButton:disabled, QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
+        border-style: dashed; }
+    QPushButton#primary, QPushButton#erase { min-height: 26px; font-weight: 700;
+        border-width: 2px; }
+    QPushButton#nav:checked, QPushButton:hover { background: palette(highlight);
+        color: palette(highlighted-text); }
+    QPushButton:focus, QComboBox:focus, QSpinBox:focus, QLineEdit:focus,
+    QPlainTextEdit:focus, QGroupBox:focus, QCheckBox:focus {
+        border: 2px solid palette(highlight); }
+    QComboBox:editable QLineEdit { border: 0; padding: 0; }
+    QCheckBox::indicator, QGroupBox::indicator { width: 14px; height: 14px;
+        border: 1px solid palette(text); background: palette(base); }
+    QCheckBox::indicator:checked, QGroupBox::indicator:checked {
+        background: palette(highlight); }
+    QGroupBox { border: 0; margin-top: 21px; font-weight: 600; }
+    QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; }
+    """
+
+
+def high_contrast() -> bool:
+    """Whether the system asks for high contrast.
+
+    Qt 6.10 and later report it on every platform it knows (Windows contrast
+    themes, the desktop portal on Linux).  Older Qt does not, so on Windows the
+    flag is read from the system directly.  Anything unknown means no.
+    """
+    app = QGuiApplication.instance()
+    hints = app.styleHints() if isinstance(app, QGuiApplication) else None
+    accessibility = getattr(hints, "accessibility", None)
+    preference = getattr(Qt, "ContrastPreference", None)
+    if (
+        accessibility is not None
+        and preference is not None
+        and accessibility().contrastPreference() == preference.HighContrast
+    ):
+        return True
+    return os.name == "nt" and _windows_high_contrast()
+
+
+class _HighContrast(ctypes.Structure):
+    """``HIGHCONTRASTW`` from winuser.h."""
+
+    _fields_ = [
+        ("cbSize", ctypes.c_uint32),
+        ("dwFlags", ctypes.c_uint32),
+        ("lpszDefaultScheme", ctypes.c_wchar_p),
+    ]
+
+
+_SPI_GETHIGHCONTRAST = 0x0042
+_HCF_HIGHCONTRASTON = 0x00000001
+
+
+def _windows_high_contrast() -> bool:  # pragma: no cover - exercised on Windows only
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        return False
+    info = _HighContrast()
+    info.cbSize = ctypes.sizeof(info)
+    try:
+        ok = windll.user32.SystemParametersInfoW(
+            _SPI_GETHIGHCONTRAST, info.cbSize, ctypes.byref(info), 0
+        )
+    except OSError:
+        return False
+    return bool(ok) and bool(info.dwFlags & _HCF_HIGHCONTRASTON)
 
 
 class DriveArt(QWidget):
