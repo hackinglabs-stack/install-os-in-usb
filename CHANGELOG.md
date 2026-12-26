@@ -21,6 +21,16 @@ Planned work is tracked in the
   and the drive has to be chosen and confirmed again. Windows has no such number in
   the check yet (#89).
 
+- **The window follows the system's high-contrast theme.** With a high-contrast
+  theme on, the window keeps the system's colours and drops its own theme and
+  illustration; borders and the drive warning stay outlined in the system's text
+  colour, and disabled controls get a dashed border. The program's own light and
+  dark themes are held to WCAG 2.2 AA by tests, and the borders of fields and
+  buttons now stand out at 3:1 or more (they measured 1.35:1 in the light theme).
+  Tested with a simulated high-contrast palette only, not on a real Windows or
+  Linux contrast theme. [#96](https://github.com/hackinglabs-stack/install-os-in-usb/pull/96),
+  refs #88.
+
 ### Fixed
 
 - **VM mode on Windows: QEMU ends with the program while a USB stick's volumes
