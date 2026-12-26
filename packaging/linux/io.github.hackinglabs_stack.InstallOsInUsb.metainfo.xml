@@ -63,6 +63,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.7.0" date="2026-12-26" type="development">
+      <description>
+        <p>The result of an installation stays on screen with what was checked; an identical USB stick plugged in instead is refused on Linux; the window follows the system's high-contrast theme; on Windows, QEMU ends with the program while a stick is locked.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-23" type="development">
       <description>
         <p>A new window with a summary and a safer confirmation before erasing; ChromeOS Flex and FydeOS disk images written from Linux and Windows; a wired network on other PCs for Linux drives made in virtual machine mode.</p>

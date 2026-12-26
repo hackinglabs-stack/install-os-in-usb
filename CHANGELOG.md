@@ -10,6 +10,39 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+## [0.7.0] – 2026-12-26
+
+**Beta.** The program erases the drive you point it at. Use it only with drives and
+data you can afford to lose, and please
+[report what happens](https://github.com/hackinglabs-stack/install-os-in-usb/issues/1).
+Nothing in this release has been tried on a real drive yet: the changes were tested
+with simulated drives, disk images, virtual machines and CI only.
+
+The portable run (#78), planned for v0.7, is not in this release and moves to v0.8:
+only its first pieces are here, none of them reachable from the program. This
+release was built with [@Pietro00x](https://github.com/Pietro00x), who tied QEMU to
+the program on Windows (#94). The result panel was written by the Codex agent (#92).
+
+### Added
+
+- **The result stays on screen** ([#87](https://github.com/hackinglabs-stack/install-os-in-usb/issues/87)).
+  After an installation the drive summary keeps the outcome — completed, failed or
+  cancelled — with what was actually checked and the limits that matter, such as
+  "no Secure Boot without shim" in offline Linux mode or "image read back and
+  matched" in disk image mode, and says when the drive can be unplugged. The full
+  details stay in the activity log. The result clears when the image, the drive or
+  the method changes. Written by the Codex agent in
+  [#92](https://github.com/hackinglabs-stack/install-os-in-usb/pull/92); not yet
+  seen on a Windows desktop.
+- **Portable run, first pieces (not reachable from the program)**
+  ([#78](https://github.com/hackinglabs-stack/install-os-in-usb/issues/78)). A
+  separate "Start my system" window that shows the states of a portable session
+  and the choice between Save and Discard, tested only with a declared simulated
+  engine ([#98](https://github.com/hackinglabs-stack/install-os-in-usb/pull/98));
+  and an experiment that picks the active system image on an exFAT volume from
+  UEFI, tested in QEMU with marker files, not with a real system
+  ([#97](https://github.com/hackinglabs-stack/install-os-in-usb/pull/97)).
+
 ### Changed
 
 - **An identical stick plugged in instead is refused on Linux.** Many cheap USB
