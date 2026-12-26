@@ -25,6 +25,7 @@ from install_os_in_usb.backends.base import (
     BackendError,
     InstallMode,
     InstallRequest,
+    ResultDetail,
     UserSettings,
 )
 from install_os_in_usb.backends.linux_offline import (
@@ -913,7 +914,7 @@ def test_run_without_root_warns_with_the_restart_advice(
     monkeypatch.setattr(linux_offline.privileges, "is_elevated", lambda: False)
     monkeypatch.setattr(linux_offline.shutil, "which", only_sudo)
     _, events = run_collecting(orchestration)
-    warnings = [text for _, text in events if text.startswith("Attenzione")]
+    warnings = [text for _, text in events if text.startswith("Attenzione: servono i privilegi")]
     assert len(warnings) == 1
     assert warnings[0].splitlines()[-1] == f"sudo -E {APPIMAGE}"
 
@@ -1824,7 +1825,7 @@ def test_run_uses_secure_boot_when_the_image_is_signed(orchestration, monkeypatc
     grub = next(c for c, _ in orchestration["commands"] if "grub-install" in c)
     assert "--uefi-secure-boot" in grub
     assert any("con Secure Boot" in text for _, text in events)
-    assert not any("non ha messo shim" in text for _, text in events)
+    assert not any("non usa shim" in text for _, text in events)
 
 
 def signed_shim_in(orchestration, content: bytes = b"efi") -> None:
@@ -1879,14 +1880,14 @@ def test_a_loader_that_is_not_shim_needs_nothing_beside_it(orchestration, monkey
     signed_shim_in(orchestration, b"not what grub-install wrote")
     code, events = run_collecting(orchestration)
     assert code == 0
-    assert any("si avvia su altri PC" in text for _, text in events)
+    assert any("presenza di EFI/BOOT/BOOTX64.EFI" in text for _, text in events)
 
 
 def test_secure_boot_asked_for_and_not_delivered_is_said(orchestration, monkeypatch):
     monkeypatch.setattr(linux_offline, "secure_boot_available", lambda root: True)
     signed_shim_in(orchestration, b"not what grub-install wrote")
     _, events = run_collecting(orchestration)
-    assert any("non ha messo shim" in text for _, text in events)
+    assert any(isinstance(text, ResultDetail) and "non usa shim" in text for _, text in events)
 
 
 def test_grub_install_has_reads_the_help_text():
@@ -1914,7 +1915,7 @@ def test_a_grub_install_without_the_secure_boot_option_is_not_given_it(
     # It does not claim grub-install can pick shim by itself, and it says what
     # the drive ended up with: no shim, so no Secure Boot.
     assert not any("sceglie da solo" in text for _, text in events)
-    assert any("non ha messo shim" in text for _, text in events)
+    assert any(isinstance(text, ResultDetail) and "non usa shim" in text for _, text in events)
     assert 100 in [percent for percent, _ in events]
 
 
@@ -1996,13 +1997,13 @@ def test_the_italian_of_the_root_refusal_is_unchanged(unprivileged_linux):
     )
 
 
-def test_the_italian_of_the_end_of_a_run_is_unchanged(orchestration):
+def test_the_end_of_a_run_reports_which_boot_file_was_checked(orchestration):
     _, events = run_collecting(orchestration)
-    assert (100, "Installazione completata. La chiavetta è pronta per l'avvio.") in events
-    assert (
-        None,
-        "EFI/BOOT/BOOTX64.EFI presente: la chiavetta si avvia su altri PC UEFI.",
-    ) in events
+    assert (100, "Installazione completata.") in events
+    assert any(
+        isinstance(text, ResultDetail) and "presenza di EFI/BOOT/BOOTX64.EFI" in text
+        for _, text in events
+    )
 
 
 def test_the_italian_of_the_cleanup_warnings_is_unchanged(tmp_path, monkeypatch):

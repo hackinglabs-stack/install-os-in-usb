@@ -57,6 +57,7 @@ from install_os_in_usb.backends.base import (
     InstallRequest,
     ProgressCallback,
     Requirement,
+    ResultDetail,
     UserSettings,
 )
 from install_os_in_usb.core import disks, esp, privileges, proc, unmount
@@ -1119,7 +1120,7 @@ class LinuxOfflineBackend:
         progress(95, translate("linux_offline", "Unmounting and cleaning up…"))
         progress(
             100,
-            translate("linux_offline", "Installation complete. The USB stick is ready to boot."),
+            translate("linux_offline", "Installation complete."),
         )
         return 0
 
@@ -1447,17 +1448,13 @@ class LinuxOfflineBackend:
         # the ESP says which it is; and when it is shim, the check below
         # wants the GRUB it starts next to it.
         shim = removable_loader_is_shim(root, esp_root)
-        if signed and not shim:
-            # Asked for or not, the image could have had Secure Boot and the
-            # drive does not: worth more than silence.
-            progress(
-                None,
-                translate(
-                    "linux_offline",
-                    "Warning: grub-install did not put shim in EFI/BOOT/BOOTX64.EFI. On a "
-                    "PC with Secure Boot on, the USB stick will not boot.",
-                ),
+        if not shim:
+            warning = translate(
+                "linux_offline",
+                "Warning: the installed bootloader does not use shim. The drive "
+                "may not start on a PC with Secure Boot enabled.",
             )
+            progress(None, ResultDetail(warning))
         self._check_removable_loader(esp_root, progress, shim=shim)
 
     def _grub_install_has_secure_boot(self, root: str, progress: ProgressCallback) -> bool:
@@ -1501,13 +1498,10 @@ class LinuxOfflineBackend:
             ) from exc
         for line in lines:
             progress(None, line)
-        progress(
-            None,
-            translate(
-                "linux_offline",
-                "EFI/BOOT/BOOTX64.EFI present: the USB stick boots on other UEFI PCs.",
-            ),
+        verified = translate(
+            "linux_offline", "Checked that EFI/BOOT/BOOTX64.EFI is present on the drive."
         )
+        progress(None, ResultDetail(verified))
 
     # ------------------------------------------------------------------
     def _check_cancelled(self) -> None:
@@ -1547,8 +1541,10 @@ class LinuxOfflineBackend:
                 if not self._unmount(target):
                     unmount_failed = True
                     report.append(
-                        translate("linux_offline", "Warning: could not unmount {path}.").format(
-                            path=target
+                        ResultDetail(
+                            translate("linux_offline", "Warning: could not unmount {path}.").format(
+                                path=target
+                            )
                         )
                     )
             self._sync()

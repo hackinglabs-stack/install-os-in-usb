@@ -27,6 +27,7 @@ from install_os_in_usb.backends.base import (
     DiskIdentity,
     InstallMode,
     InstallRequest,
+    ResultDetail,
 )
 from install_os_in_usb.core import disks
 
@@ -287,7 +288,9 @@ def test_the_image_is_written_and_checked(monkeypatch, tmp_path, drive_node):
     assert (tmp_path / "drive").read_bytes() == data  # the stand-in dd was used
     messages = [m for _, m in events if m]
     assert any(m.startswith("Riconosciuta un'immagine ChromeOS") for m in messages)
-    assert any(m.startswith("Verificato") for m in messages)
+    details = [m for m in messages if isinstance(m, ResultDetail)]
+    assert any(m.startswith("Verificato") and "SHA-256" in m for m in details)
+    assert any(m.startswith("Immagine ChromeOS:") for m in details)
     assert events[-1] == (100, "Immagine scritta.")
     percentages = [p for p, _ in events if p is not None]
     assert percentages == sorted(percentages)

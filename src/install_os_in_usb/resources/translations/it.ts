@@ -11,10 +11,6 @@
         <source>Installation cancelled by the user.</source>
         <translation>Installazione annullata dall&apos;utente.</translation>
     </message>
-    <message>
-        <source>Installation complete. You can unplug the drive and try it on another PC.</source>
-        <translation>Installazione completata. Puoi estrarre il disco e provarlo su un altro PC.</translation>
-    </message>
 </context>
 <context>
     <name>LauncherWindow</name>
@@ -552,6 +548,18 @@ Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com
         <translation>Identificatore del disco · {serial}</translation>
     </message>
     <message>
+        <source>Boot on a PC to verify startup. Before unplugging the drive, eject it from the operating system and wait for confirmation.</source>
+        <translation>Prova ad avviare il disco su un PC. Prima di scollegarlo, espellilo dal sistema operativo e attendi la conferma.</translation>
+    </message>
+    <message>
+        <source>Check the activity log for details.</source>
+        <translation>Consulta il registro attività per i dettagli.</translation>
+    </message>
+    <message>
+        <source>Installation cancelled</source>
+        <translation>Installazione annullata</translation>
+    </message>
+    <message>
         <source>Erase and install</source>
         <translation>Cancella e installa</translation>
     </message>
@@ -650,6 +658,10 @@ Scrivi {word} per continuare:</translation>
     <message>
         <source>Completed</source>
         <translation>Completato</translation>
+    </message>
+    <message>
+        <source>Virtual machine result</source>
+        <translation>Esito della macchina virtuale</translation>
     </message>
     <message>
         <source>ERROR: {error}</source>
@@ -881,6 +893,10 @@ Vuoi interrompere e uscire?</translation>
         <translation>Il disco non contiene l&apos;immagine: {written} byte scritti dei {sent} inviati, oppure i byte riletti sono diversi. Il disco potrebbe essere difettoso o falso: prova con un altro.</translation>
     </message>
     <message>
+        <source>The data read back from the drive matches the image. See the activity log for the SHA-256 checksum.</source>
+        <translation>I dati riletti dal disco corrispondono all&apos;immagine. Il codice SHA-256 è nel registro attività.</translation>
+    </message>
+    <message>
         <source>The drive {device} has sectors of {sector} bytes: disk images are made for drives with sectors of 512 bytes, and would not start from this one. Nothing was written: use another drive.</source>
         <translation>Il disco {device} ha settori da {sector} byte: le immagini disco sono fatte per dischi con settori da 512 byte, e da questo non si avvierebbero. Non è stato scritto nulla: usa un altro disco.</translation>
     </message>
@@ -1096,8 +1112,12 @@ Vuoi interrompere e uscire?</translation>
         <translation>Smontaggio e pulizia…</translation>
     </message>
     <message>
-        <source>Installation complete. The USB stick is ready to boot.</source>
-        <translation>Installazione completata. La chiavetta è pronta per l&apos;avvio.</translation>
+        <source>Installation complete.</source>
+        <translation>Installazione completata.</translation>
+    </message>
+    <message>
+        <source>Checked that EFI/BOOT/BOOTX64.EFI is present on the drive.</source>
+        <translation>Verificata la presenza di EFI/BOOT/BOOTX64.EFI sul disco.</translation>
     </message>
     <message>
         <source>Copying the system from the ISO: {percent}%</source>
@@ -1168,8 +1188,8 @@ Vuoi interrompere e uscire?</translation>
         <translation>Controllo dell&apos;avvio su altri PC…</translation>
     </message>
     <message>
-        <source>Warning: grub-install did not put shim in EFI/BOOT/BOOTX64.EFI. On a PC with Secure Boot on, the USB stick will not boot.</source>
-        <translation>Attenzione: grub-install non ha messo shim in EFI/BOOT/BOOTX64.EFI. Su un PC con Secure Boot attivo la chiavetta non si avvierà.</translation>
+        <source>Warning: the installed bootloader does not use shim. The drive may not start on a PC with Secure Boot enabled.</source>
+        <translation>Attenzione: il bootloader installato non usa shim. Il disco potrebbe non avviarsi su un PC con Secure Boot attivo.</translation>
     </message>
     <message>
         <source>grub-install --help did not answer ({error}): carrying on without it.</source>
@@ -1178,10 +1198,6 @@ Vuoi interrompere e uscire?</translation>
     <message>
         <source>Could not fix the boot files: {error}</source>
         <translation>Impossibile sistemare i file di avvio: {error}</translation>
-    </message>
-    <message>
-        <source>EFI/BOOT/BOOTX64.EFI present: the USB stick boots on other UEFI PCs.</source>
-        <translation>EFI/BOOT/BOOTX64.EFI presente: la chiavetta si avvia su altri PC UEFI.</translation>
     </message>
     <message>
         <source>Warning: could not unmount {path}.</source>

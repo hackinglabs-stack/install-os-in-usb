@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Self
 
 
 class InstallMode(StrEnum):
@@ -128,6 +129,17 @@ class Requirement:
     found: bool
     detail: str = ""
     optional: bool = False
+
+
+class ResultDetail(str):
+    """A backend's verification result or actionable limit to keep in the final summary."""
+
+    summary: str
+
+    def __new__(cls, text: str, *, summary: str | None = None) -> Self:
+        detail = super().__new__(cls, text)
+        detail.summary = text if summary is None else summary
+        return detail
 
 
 # Called by a backend to report progress: (percentage or None, message).

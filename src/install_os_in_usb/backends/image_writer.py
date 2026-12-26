@@ -57,6 +57,7 @@ from install_os_in_usb.backends.base import (
     InstallRequest,
     ProgressCallback,
     Requirement,
+    ResultDetail,
 )
 from install_os_in_usb.core import disks, drivecheck, privileges, proc, unmount, windisk
 from install_os_in_usb.core.i18n import format_decimal, translate
@@ -771,14 +772,20 @@ class ImageWriterBackend:
                 "{sent} sent, or the bytes read back differ. The drive may be faulty "
                 "or fake: try another one.",
             ).format(written=written, sent=image.size))
-        progress(None, translate(
+        verified = translate(
             "image_writer",
             "Checked: the {count} bytes read back from the drive are the image's "
             "(SHA-256 {sha}).",
-        ).format(count=image.size, sha=on_drive))
-        progress(None, first_boot_note(image.chromeos, request.iso_path))
+        ).format(count=image.size, sha=on_drive)
+        summary = translate(
+            "image_writer",
+            "The data read back from the drive matches the image. See the activity log for "
+            "the SHA-256 checksum.",
+        )
+        progress(None, ResultDetail(verified, summary=summary))
+        progress(None, ResultDetail(first_boot_note(image.chromeos, request.iso_path)))
         for note in notes:
-            progress(None, note)
+            progress(None, ResultDetail(note))
         progress(100, translate("image_writer", "Image written."))
         return 0
 
@@ -837,7 +844,7 @@ class ImageWriterBackend:
                 try:
                     read_back = self._read_back(drive, image.size, progress)
                 except OSError as exc:
-                    progress(None, _windows_format_note())
+                    progress(None, ResultDetail(_windows_format_note()))
                     raise BackendError(
                         translate(
                             "image_writer",
@@ -851,7 +858,7 @@ class ImageWriterBackend:
         except windisk.Cancelled:
             return 0  # cancelled while waiting for a volume: nothing written
         if read_back is None:
-            progress(None, _windows_format_note())
+            progress(None, ResultDetail(_windows_format_note()))
             progress(100, translate(
                 "image_writer",
                 "Check cancelled: the image was written, but not read back to check it.",
