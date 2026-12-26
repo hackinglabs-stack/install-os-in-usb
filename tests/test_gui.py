@@ -525,6 +525,57 @@ def test_drive_change_during_confirmation_never_starts_install(
     assert not window.start_btn.isEnabled()
 
 
+def test_identical_stick_swapped_during_confirmation_needs_a_new_choice(
+    window, fake_iso, monkeypatch
+):
+    """#89: A and B share model, size and the missing serial; only the
+    kernel's attach number tells them apart.  The engine gets no request
+    until the user chooses B and confirms it again."""
+    from dataclasses import replace
+
+    stick_a = replace(FAKE_DISK, attach_id="17")
+    stick_b = replace(FAKE_DISK, attach_id="18")
+    assert stick_a.identity().serial == stick_b.identity().serial == ""
+    use_disk(window, stick_a)
+    window.iso_edit.setText(fake_iso)
+    dialogs = record_dialogs(monkeypatch)
+    requests: list[object] = []
+
+    class Worker:
+        def __init__(self, request):
+            requests.append(request)
+            for name in ("progress_changed", "message", "finished_ok", "failed", "finished"):
+                setattr(self, name, type("S", (), {"connect": lambda self, slot: None})())
+
+        def start(self):
+            pass
+
+        def isRunning(self):
+            return False
+
+    def swap_then_confirm(parent, title, prompt):
+        monkeypatch.setattr(gui_app.disks, "list_removable_disks", lambda: [stick_b])
+        return gui_app.confirm_word(), True
+
+    monkeypatch.setattr(gui_app.EraseDialog, "get_text", staticmethod(swap_then_confirm))
+    monkeypatch.setattr(gui_app, "InstallWorker", Worker)
+    window.start_btn.click()
+    assert requests == []
+    assert dialogs[0][:2] == ("warning", "Disco cambiato")
+    assert window.selected_disk() is None
+    assert not window.start_btn.isEnabled()
+
+    # Nothing happens until B is chosen and confirmed again.
+    monkeypatch.setattr(
+        gui_app.EraseDialog, "get_text", staticmethod(lambda *a: (gui_app.confirm_word(), True))
+    )
+    window.disk_combo.setCurrentIndex(0)
+    assert window.selected_disk() == stick_b
+    window.start_btn.click()
+    assert len(requests) == 1
+    assert requests[0].expected_disk == stick_b.identity()
+
+
 def test_erase_dialog_requires_a_separate_button_action(window, qapp):
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtTest import QTest

@@ -358,7 +358,7 @@ def looks_like_chromeos(head: bytes) -> bool:
 def write_script() -> str:
     """The elevated script: check the drive, write stdin to it, read it back.
 
-    Arguments: ``disk:``/``size:``/``serial:`` (:func:`drivecheck.identity_args`),
+    Arguments: ``disk:``/``size:``/``serial:``/``attach:`` (:func:`drivecheck.identity_args`),
     then ``cancel:<path>`` - a file the program creates when the user cancels,
     checked before the first byte is written (the user may cancel while the
     password prompt is open) and before the read-back.  Prints
@@ -380,12 +380,14 @@ def write_script() -> str:
 disk=
 size=
 serial=
+attach=
 cancel=
 for arg in "$@"; do
   case $arg in
     disk:*) disk=${arg#disk:} ;;
     size:*) size=${arg#size:} ;;
     serial:*) serial=${arg#serial:} ;;
+    attach:*) attach=${arg#attach:} ;;
     cancel:*) cancel=${arg#cancel:} ;;
   esac
 done

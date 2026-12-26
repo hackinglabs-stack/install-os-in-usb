@@ -10,6 +10,17 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+### Changed
+
+- **An identical stick plugged in instead is refused on Linux.** Many cheap USB
+  sticks report no serial number, so two sticks of the same model and size looked
+  the same to the drive check. On Linux the check now also compares the kernel's
+  `diskseq`, a number that is new each time a drive is plugged in: in the window
+  after the erase confirmation, in every backend, and in the elevated scripts after
+  the password prompt. If the drive was unplugged and replaced, nothing is written
+  and the drive has to be chosen and confirmed again. Windows has no such number in
+  the check yet (#89).
+
 ### Fixed
 
 - **VM mode on Windows: QEMU ends with the program while a USB stick's volumes

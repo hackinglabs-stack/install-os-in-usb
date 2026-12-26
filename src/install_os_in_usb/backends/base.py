@@ -86,6 +86,11 @@ class DiskIdentity:
     model: str = ""
     size_bytes: int = 0
     serial: str = ""
+    # New each time the drive is plugged in, even for two identical sticks
+    # without a serial number: the kernel's disk sequence number on Linux
+    # (``/sys/block/<name>/diskseq``).  Empty where it cannot be read, which
+    # today includes Windows.
+    attach_id: str = ""
 
 
 @dataclass(frozen=True)

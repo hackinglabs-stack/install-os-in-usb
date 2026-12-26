@@ -77,11 +77,14 @@ class Disk:
     removable: bool
     size_bytes: int = 0
     serial: str = ""
+    attach_id: str = ""  # see DiskIdentity.attach_id
 
     def identity(self) -> DiskIdentity:
         """What :func:`ensure_unchanged` compares right before erasing."""
         size = self.size_bytes or int(self.size_gb * GB)
-        return DiskIdentity(model=self.model, size_bytes=size, serial=self.serial)
+        return DiskIdentity(
+            model=self.model, size_bytes=size, serial=self.serial, attach_id=self.attach_id
+        )
 
 
 def list_removable_disks() -> list[Disk]:
@@ -161,8 +164,27 @@ def _linux_disks() -> list[Disk]:
             removable=True,
             size_bytes=size,
             serial=(dev.get("serial") or "").strip(),
+            attach_id=_linux_diskseq(str(dev["name"])),
         ))
     return disks
+
+
+def _linux_diskseq(name: str, sys_block: str = "/sys/block") -> str:
+    """The kernel's sequence number for the drive ``name``; empty if unknown.
+
+    Linux 5.15 and later give every disk a new number each time it is
+    attached (``diskseq``), so a stick unplugged and replaced by an identical
+    one under the same device name gets another number, even when the model,
+    the size and the missing serial number all match.
+    """
+    if not name or "/" in name or name in (".", ".."):
+        return ""
+    try:
+        with open(os.path.join(sys_block, name, "diskseq"), encoding="ascii") as handle:
+            value = handle.read(32).strip()
+    except (OSError, ValueError):
+        return ""
+    return value if value.isdigit() else ""
 
 
 def _linux_disks_holding(path: str) -> set[str]:
@@ -377,6 +399,10 @@ def identity_mismatch(expected: DiskIdentity, actual: DiskIdentity) -> str:
             translate("disks", 'model "{actual}" instead of "{expected}"').format(
                 actual=actual.model, expected=expected.model
             )
+        )
+    if expected.attach_id and actual.attach_id and expected.attach_id != actual.attach_id:
+        differences.append(
+            translate("disks", "unplugged or replaced since you chose it")
         )
     return ", ".join(differences)
 

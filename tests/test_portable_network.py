@@ -427,6 +427,9 @@ def test_a_subvolume_linked_outside_is_not_a_root(tmp_path):
         (("disk:/dev/sdz-gone", "size:1000", "serial:ABC"), "no longer there"),
         ((f"disk:{DISK}", "size:2000", "serial:ABC"), "another size"),
         ((f"disk:{DISK}", "size:1000", "serial:XYZ"), "another serial"),
+        # The same model, size and serial, but plugged in again: the kernel
+        # gave it another diskseq than the one the user confirmed.
+        ((f"disk:{DISK}", "size:1000", "serial:ABC", "attach:999999999"), "unplugged or replaced"),
     ],
 )
 def test_a_drive_swapped_during_the_password_prompt_is_not_mounted(tmp_path, identity, said):
@@ -434,6 +437,17 @@ def test_a_drive_swapped_during_the_password_prompt_is_not_mounted(tmp_path, ide
     out = run_mount(env, *identity, f"fs:{PART}")
     assert said in out[0]
     assert not (tmp_path / "mounts").exists()
+
+
+@needs_block
+@pytest.mark.skipif(
+    not Path("/sys/block/loop0/diskseq").exists(), reason="needs Linux 5.15+ diskseq"
+)
+def test_the_same_drive_still_attached_passes_the_diskseq_check(tmp_path):
+    env = drive(tmp_path, {"etc/netplan/50-cloud-init.yaml": UBUNTU_SERVER_NETPLAN})
+    seq = Path("/sys/block/loop0/diskseq").read_text().strip()
+    out = run_mount(env, *IDENTITY, f"attach:{seq}", f"fs:{PART}")
+    assert out[0].startswith("netplan: wrote")
 
 
 @needs_block
@@ -553,7 +567,7 @@ def test_make_network_portable_runs_the_scripts_elevated(monkeypatch):
     elevated = calls[-1]
     assert elevated[:4] == ["pkexec", "sh", "-c", pn.mount_script()]
     assert elevated[4:] == [
-        "sh", pn.fix_script(), "disk:/dev/sdz", "size:", "serial:", "fs:/dev/sdz2"
+        "sh", pn.fix_script(), "disk:/dev/sdz", "size:", "serial:", "attach:", "fs:/dev/sdz2"
     ]
     assert lines[0].startswith("Rete via cavo sugli altri PC")
     assert lines[1].startswith("netplan: wrote")

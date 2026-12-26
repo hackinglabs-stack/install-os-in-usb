@@ -22,7 +22,7 @@
 | `gui/app.py` | L'unica finestra: modulo, registro, barra di avanzamento, conferme. |
 | `gui/desktop.py` | L'aspetto della finestra: i suoi temi chiaro e scuro, con il contrasto WCAG 2.2 AA verificato dai test, e, quando il sistema chiede l'alto contrasto, solo dimensioni e spaziature, con i colori del sistema (Qt 6.10+ su ogni piattaforma; su Windows l'impostazione viene letta anche direttamente). |
 | `gui/worker.py` | `QThread` che esegue un backend e riporta i risultati con i segnali. |
-| `core/drivecheck.py` | Il controllo del disco che ogni script shell con privilegi ripete dopo la richiesta della password: stessa dimensione, stesso numero di serie, partizioni su quel disco. |
+| `core/drivecheck.py` | Il controllo del disco che ogni script shell con privilegi ripete dopo la richiesta della password: stessa dimensione, stesso numero di serie, stesso `diskseq` (non ricollegato), partizioni su quel disco. |
 | `core/disks.py` | Rilevazione dei dischi rimovibili (`lsblk` su Linux, `Get-Disk` su Windows) e i controlli che tengono il programma lontano dal disco sbagliato (vedi *Sicurezza dei dischi*). |
 | `core/privileges.py` | Elevazione dei privilegi: `pkexec`/`sudo` su Linux, UAC su Windows; come è stata avviata questa build, per dire come riavviarla da amministratore. |
 | `core/unmount.py` | Libera il disco di destinazione prima della scrittura: lo smonta su Linux; su Windows lo mette offline, o ne blocca i volumi quando Windows rifiuta (supporti rimovibili). |
@@ -107,7 +107,10 @@ sa di doverlo cercare.
   piccolo di tre volte la ISO (mai meno di 16 GB, 32 GB per Windows offline).
 - Subito prima che un backend liberi e cancelli il disco, `disks.ensure_unchanged()`
   lo rilegge e si ferma se il dispositivo ora indica un disco diverso (numero di
-  serie, dimensione o modello cambiati) o se è sparito.
+  serie, dimensione o modello cambiati) o se è sparito. Su Linux confronta anche il
+  `diskseq` del kernel, che cambia ogni volta che un disco viene collegato: così
+  viene rifiutata anche una chiavetta identica senza numero di serie collegata al
+  suo posto (#89). Su Windows questo numero non è ancora nel controllo.
 
 ## Gestione dei privilegi
 
