@@ -311,6 +311,27 @@ def test_a_removable_stick_is_never_called_offline_its_volumes_are_locked(monkey
     assert unmount.restore_disk(DRIVE) == []  # and only once
 
 
+def test_the_program_holds_a_sticks_locks_until_it_is_given_back(monkeypatch):
+    # What VM mode asks before it ties QEMU to the program (#86).
+    FakeWindows(monkeypatch, removable=True)
+    assert not unmount.holds_locks(DRIVE)
+    unmount.release_disk(DRIVE)
+    assert unmount.holds_locks(DRIVE)
+    assert not unmount.holds_locks(r"\\.\PhysicalDrive5")
+    unmount.restore_disk(DRIVE)
+    assert not unmount.holds_locks(DRIVE)
+
+
+def test_a_disk_taken_offline_holds_no_locks(monkeypatch):
+    FakeWindows(monkeypatch)
+    unmount.release_disk(DRIVE)
+    assert not unmount.holds_locks(DRIVE)
+
+
+def test_a_linux_drive_holds_no_locks():
+    assert not unmount.holds_locks("/dev/sdb")
+
+
 def test_a_refused_offline_is_no_longer_reported_as_done(monkeypatch):
     # The bug of #82: the refusal was hidden by the Set-Disk after it.  The
     # stand-in exits as PowerShell does, so the old script would pass here.

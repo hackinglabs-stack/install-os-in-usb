@@ -26,6 +26,7 @@
 | `core/privileges.py` | Elevazione dei privilegi: `pkexec`/`sudo` su Linux, UAC su Windows; come è stata avviata questa build, per dire come riavviarla da amministratore. |
 | `core/unmount.py` | Libera il disco di destinazione prima della scrittura: lo smonta su Linux; su Windows lo mette offline, o ne blocca i volumi quando Windows rifiuta (supporti rimovibili). |
 | `core/windisk.py` | Scrive direttamente un intero disco Windows, per la modalità immagine disco: blocca e smonta ogni volume del disco (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`) e li tiene bloccati, poi letture e scritture non bufferizzate, allineate ai settori, di `\\.\PhysicalDriveN` tramite `kernel32` (`ctypes`). La modalità VM usa gli stessi blocchi per una chiavetta rimovibile, e le chiede, senza alcun diritto di accesso, se è un supporto rimovibile (`IOCTL_STORAGE_QUERY_PROPERTY`) e se è offline (`IOCTL_DISK_GET_DISK_ATTRIBUTES`). |
+| `core/winjob.py` | Lega QEMU al programma su Windows mentre i volumi di una chiavetta sono bloccati: un job object con `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, tramite `kernel32` (`ctypes`), così QEMU termina quando termina il programma. |
 | `core/esp.py` | Controlla, e ripara, `EFI\BOOT\BOOTX64.EFI` sulla partizione EFI di un disco, per tutte le modalità: i nomi dei bootloader, la catena di shim e l'unica regola per `fbx64.efi` di shim stanno qui. |
 | `core/fatimage.py` | Costruisce l'immagine FAT12 da 1,44 MB con il file di risposte della modalità VM. |
 | `core/hostsettings.py` | Il fuso orario e la lingua di questo computer, da cui il modulo parte invece che da un valore fisso. Non risponde niente quando non riesce a saperlo. |
@@ -166,7 +167,15 @@ disco, come fa la modalità immagine disco. I blocchi restano al programma mentr
 QEMU, un processo diverso, scrive il disco: Windows rifiuta una scrittura diretta
 sul disco dentro un volume montato a meno che quel volume non sia bloccato o
 smontato (KB 942448), e guarda lo stato del volume, non quale processo tiene il
-blocco. Per ogni altro disco il programma esegue `Set-Disk` con `-ErrorAction Stop`
+blocco. I blocchi se ne andrebbero con il programma se si bloccasse o venisse
+terminato, mentre QEMU continuerebbe a scrivere, quindi QEMU gira allora in un job
+object di Windows con `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (`core/winjob.py`,
+[#86](https://github.com/hackinglabs-stack/install-os-in-usb/issues/86)): l'unico
+handle è del programma, e Windows lo chiude, terminando QEMU, comunque il programma
+finisca. Il `subprocess` di Python non sa avviare un processo dentro un job,
+quindi QEMU vi viene aggiunto appena avviato; non avvia processi propri. Un QEMU avviato tramite il
+wrapper UAC è fuori dalla portata del programma, e un job che Windows non crea viene
+segnalato; in entrambi i casi l'esecuzione prosegue come prima. Per ogni altro disco il programma esegue `Set-Disk` con `-ErrorAction Stop`
 su ogni chiamata, così un rifiuto esce con un codice diverso da zero (prima
 `powershell -Command` riportava solo l'ultima istruzione, e un offline rifiutato
 finiva nel registro come riuscito), e considera il disco offline solo se Windows
@@ -175,7 +184,8 @@ online, i volumi vengono bloccati come per una chiavetta. Un disco con i volumi
 bloccati non deve conservare l'attributo di sola lettura di Windows, attraverso il
 quale QEMU non potrebbe scrivere: viene tolto, e se resta l'esecuzione si ferma
 prima di scrivere qualsiasi cosa. La restituzione, sempre dopo l'uscita di QEMU
-(che viene fermato prima se la lettura del suo output non è riuscita), sblocca i
+(che viene fermato prima se la lettura del suo output non è riuscita), chiude prima
+il job, che termina quanto dell'esecuzione vi fosse ancora dentro, poi sblocca i
 volumi dopo aver chiesto a Windows di rileggere la nuova tabella delle partizioni,
 mentre i vecchi volumi sono ancora bloccati, e rimette online il disco solo se è
 offline, o se non si riesce a chiederlo a Windows e i volumi non erano bloccati. Nuovi volumi trovati sul disco a quel punto

@@ -1541,6 +1541,14 @@ Senza opzioni si apre la finestra del programma.
         <translation>Impossibile avviare QEMU: {error}</translation>
     </message>
     <message>
+        <source>Warning: QEMU starts through User Account Control, out of this program&apos;s reach. If the program closes unexpectedly while the virtual machine is running, close the virtual machine&apos;s window too, and start again.</source>
+        <translation>Attenzione: QEMU viene avviato tramite il Controllo dell&apos;account utente, fuori dalla portata di questo programma. Se il programma si chiude all&apos;improvviso mentre la macchina virtuale è in funzione, chiudi anche la finestra della macchina virtuale e ricomincia.</translation>
+    </message>
+    <message>
+        <source>Warning: Windows did not tie QEMU to this program ({error}). If the program closes unexpectedly while the virtual machine is running, close the virtual machine&apos;s window too, and start again.</source>
+        <translation>Attenzione: Windows non ha legato QEMU a questo programma ({error}). Se il programma si chiude all&apos;improvviso mentre la macchina virtuale è in funzione, chiudi anche la finestra della macchina virtuale e ricomincia.</translation>
+    </message>
+    <message>
         <source>Preparing the TPM 2.0…</source>
         <translation>Preparazione del TPM 2.0…</translation>
     </message>

@@ -26,6 +26,7 @@
 | `core/privileges.py` | Elevation: `pkexec`/`sudo` on Linux, UAC on Windows; how this build was started, to say how to restart it as administrator. |
 | `core/unmount.py` | Releases the target drive before it is written to: unmounts it on Linux; on Windows takes it offline, or locks its volumes when Windows refuses (removable media). |
 | `core/windisk.py` | Writes a whole Windows disk directly, for disk image mode: locks and dismounts every volume on it (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`) and keeps them locked, then unbuffered, sector-aligned reads and writes of `\\.\PhysicalDriveN` through `kernel32` (`ctypes`). VM mode uses the same locks for a removable stick, and asks it, with no access right, whether it is removable media (`IOCTL_STORAGE_QUERY_PROPERTY`) and offline (`IOCTL_DISK_GET_DISK_ATTRIBUTES`). |
+| `core/winjob.py` | Ties QEMU to the program on Windows while a stick's volumes are locked: a job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, through `kernel32` (`ctypes`), so QEMU ends when the program does. |
 | `core/esp.py` | Checks, and repairs, `EFI\BOOT\BOOTX64.EFI` on a drive's EFI partition, for every mode: the loader names, the shim chain and the one rule for shim's `fbx64.efi` live here. |
 | `core/fatimage.py` | Builds the 1.44 MB FAT12 image that carries VM mode's answer file. |
 | `core/hostsettings.py` | This machine's own time zone and language, which the form starts from instead of a fixed default. Answers nothing when it cannot tell. |
@@ -163,7 +164,15 @@ does not call `Set-Disk` at all, and locks and dismounts every volume of the dis
 instead, as disk image mode does. The locks stay with the program while QEMU, a
 separate process, writes the drive: Windows refuses a raw-disk write into a mounted
 volume unless that volume is locked or dismounted (KB 942448), and it checks the
-volume's state, not which process holds the lock. For any other disk the program
+volume's state, not which process holds the lock. The locks would go with the
+program if it crashed or were killed, while QEMU went on writing, so QEMU then runs
+in a Windows job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (`core/winjob.py`,
+[#86](https://github.com/hackinglabs-stack/install-os-in-usb/issues/86)): the
+program holds its only handle, and Windows closes that handle, ending QEMU, however
+the program ends. Python's `subprocess` cannot start a process inside a job, so
+QEMU is added right after it starts; it starts no processes of its own. A QEMU started through the UAC
+wrapper is out of the program's reach, and a job Windows will not make is reported;
+either way the run goes on as before. For any other disk the program
 runs `Set-Disk` with `-ErrorAction Stop` on each call, so a refusal exits non-zero
 (before, `powershell -Command` reported only its last statement, and a refused
 offline was logged as done), and counts the disk as offline only when Windows then
@@ -171,7 +180,8 @@ lists it so, or cannot be asked; if Windows lists it online, the volumes are loc
 as for a stick. A disk whose volumes are locked must not keep Windows's read-only
 attribute, which QEMU could not write through: it is cleared, and the run stops
 before anything is written if it stays. Giving the drive back, always after QEMU
-has exited (QEMU is stopped first if reading its output failed), unlocks the volumes
+has exited (QEMU is stopped first if reading its output failed), first closes the
+job, which ends anything of the run still in it, then unlocks the volumes
 after asking Windows to read the new partition table, while the old volumes are
 still locked, and brings the disk online only if it is offline, or if Windows
 cannot be asked and the volumes were not locked. New volumes found on the disk at that point mean Windows read the
