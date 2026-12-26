@@ -17,6 +17,167 @@
     </message>
 </context>
 <context>
+    <name>LauncherWindow</name>
+    <message>
+        <source>Start my system — Install OS in USB {version} (beta)</source>
+        <translation>Avvia il mio sistema — Install OS in USB {version} (beta)</translation>
+    </message>
+    <message>
+        <source>Start my system</source>
+        <translation>Avvia il mio sistema</translation>
+    </message>
+    <message>
+        <source>Version {version} · beta</source>
+        <translation>Versione {version} · beta</translation>
+    </message>
+    <message>
+        <source>Prototype with a simulated engine: nothing is started, saved or deleted.</source>
+        <translation>Prototipo con motore simulato: non viene avviato, salvato né eliminato nulla.</translation>
+    </message>
+    <message>
+        <source>Preparing a verified copy</source>
+        <translation>Preparazione di una copia verificata</translation>
+    </message>
+    <message>
+        <source>Changes are encrypted with a temporary key while the session runs. This does not encrypt the system stored on the USB drive.</source>
+        <translation>Durante la sessione le modifiche sono cifrate con una chiave temporanea. Questo non cifra il sistema memorizzato sul disco USB.</translation>
+    </message>
+    <message>
+        <source>Remove the temporary files this app created on this PC</source>
+        <translation>Rimuovi i temporanei creati dall&apos;app su questo PC</translation>
+    </message>
+    <message>
+        <source>Only the app&apos;s own session folder is removed. This is not a secure erase and does not hide that the system was used: system logs, swap and hibernation files, and anything an untrusted PC recorded, stay out of its reach.</source>
+        <translation>Viene rimossa solo la cartella di sessione dell&apos;app. Non è una cancellazione sicura e non nasconde che il sistema è stato usato: registri di sistema, file di swap e di ibernazione e quanto registrato da un PC non fidato restano fuori dalla sua portata.</translation>
+    </message>
+    <message>
+        <source>Shut down the system</source>
+        <translation>Spegni il sistema</translation>
+    </message>
+    <message>
+        <source>Discard…</source>
+        <translation>Scarta…</translation>
+    </message>
+    <message>
+        <source>Save to the USB drive</source>
+        <translation>Salva sulla USB</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+    <message>
+        <source>Not enough space on {volume}: {needed} GB needed, {free} GB free. Free some space on the drive and try again, or discard the changes.</source>
+        <translation>Spazio insufficiente su {volume}: servono {needed} GB, liberi {free} GB. Libera spazio sul disco e riprova, oppure scarta le modifiche.</translation>
+    </message>
+    <message>
+        <source>Hardware acceleration: {name}</source>
+        <translation>Accelerazione hardware: {name}</translation>
+    </message>
+    <message>
+        <source>No hardware acceleration: the system runs noticeably slower.</source>
+        <translation>Nessuna accelerazione hardware: il sistema funziona molto più lentamente.</translation>
+    </message>
+    <message>
+        <source>USB volume: {volume}</source>
+        <translation>Volume USB: {volume}</translation>
+    </message>
+    <message>
+        <source>Room for a new copy: {needed} GB needed, {free} GB free</source>
+        <translation>Spazio per una nuova copia: servono {needed} GB, liberi {free} GB</translation>
+    </message>
+    <message>
+        <source>Your system is running</source>
+        <translation>Il tuo sistema è in esecuzione</translation>
+    </message>
+    <message>
+        <source>Keep the changes?</source>
+        <translation>Vuoi conservare le modifiche?</translation>
+    </message>
+    <message>
+        <source>The session did not end with a regular shutdown</source>
+        <translation>La sessione non è terminata con uno spegnimento regolare</translation>
+    </message>
+    <message>
+        <source>Preparing a verified copy…</source>
+        <translation>Preparazione di una copia verificata…</translation>
+    </message>
+    <message>
+        <source>New copy prepared and verified</source>
+        <translation>Nuova copia preparata e verificata</translation>
+    </message>
+    <message>
+        <source>Changes discarded</source>
+        <translation>Modifiche scartate</translation>
+    </message>
+    <message>
+        <source>Use it in its own window. When you are done, shut it down from inside the system or with the button below, then choose whether to keep the changes. Closing this window does not end the session.</source>
+        <translation>Usalo nella sua finestra. Quando hai finito, spegnilo dall&apos;interno del sistema o con il pulsante qui sotto, poi scegli se conservare le modifiche. Chiudere questa finestra non termina la sessione.</translation>
+    </message>
+    <message>
+        <source>Save prepares a new copy of the system with every change written to its disk, deletions included. Documents that were never saved, the session&apos;s memory and actions already taken on online services are not kept or undone. The current system stays as it is until the new copy is activated.
+Discard deletes the session&apos;s changes and leaves the system on the USB drive as it was.</source>
+        <translation>Salva prepara una nuova copia del sistema con tutte le modifiche scritte sul suo disco, comprese le cancellazioni. Documenti mai salvati, memoria della sessione e azioni già compiute su servizi online non vengono conservati né annullati. Il sistema attuale resta com&apos;è finché la nuova copia non viene attivata.
+Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com&apos;era.</translation>
+    </message>
+    <message>
+        <source>The changes of this session cannot be saved. Discard them to release the USB drive: the system stored on it stays as it was.</source>
+        <translation>Le modifiche di questa sessione non possono essere salvate. Scartale per liberare il disco USB: il sistema memorizzato resta com&apos;era.</translation>
+    </message>
+    <message>
+        <source>This can take several minutes. Do not unplug the USB drive. The current system stays as it is.</source>
+        <translation>Può richiedere diversi minuti. Non scollegare il disco USB. Il sistema attuale resta com&apos;è.</translation>
+    </message>
+    <message>
+        <source>It is not active yet: the next start still uses the previous system. Activating the new copy is not available in this build.</source>
+        <translation>Non è ancora attiva: il prossimo avvio usa ancora il sistema precedente. L&apos;attivazione della nuova copia non è disponibile in questa versione.</translation>
+    </message>
+    <message>
+        <source>The system on the USB drive is unchanged. You can close this window.</source>
+        <translation>Il sistema sul disco USB è invariato. Puoi chiudere questa finestra.</translation>
+    </message>
+    <message>
+        <source>Discard the changes?</source>
+        <translation>Scartare le modifiche?</translation>
+    </message>
+    <message>
+        <source>Every change made during this session will be deleted. This cannot be undone.</source>
+        <translation>Tutte le modifiche fatte durante questa sessione saranno eliminate. L&apos;operazione non può essere annullata.</translation>
+    </message>
+    <message>
+        <source>Discard the changes</source>
+        <translation>Scarta le modifiche</translation>
+    </message>
+    <message>
+        <source>Go back</source>
+        <translation>Torna indietro</translation>
+    </message>
+    <message>
+        <source>The temporary files could not be removed: {error}</source>
+        <translation>Impossibile rimuovere i file temporanei: {error}</translation>
+    </message>
+    <message>
+        <source>Temporary items that could not be removed: {count}.</source>
+        <translation>Elementi temporanei non rimossi: {count}.</translation>
+    </message>
+    <message>
+        <source>Temporary files on this PC removed.</source>
+        <translation>File temporanei su questo PC rimossi.</translation>
+    </message>
+    <message>
+        <source>Shut down the system before closing this window.</source>
+        <translation>Spegni il sistema prima di chiudere questa finestra.</translation>
+    </message>
+    <message>
+        <source>Wait until the copy is ready before closing this window.</source>
+        <translation>Attendi che la copia sia pronta prima di chiudere questa finestra.</translation>
+    </message>
+    <message>
+        <source>Choose Save or Discard first: closing the window does not decide.</source>
+        <translation>Scegli prima Salva o Scarta: chiudere la finestra non decide.</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <source>ERASE</source>
