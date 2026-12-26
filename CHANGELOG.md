@@ -10,6 +10,18 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+### Fixed
+
+- **VM mode on Windows: QEMU ends with the program while a USB stick's volumes
+  are locked.** Since #83 the program holds a stick's volumes locked while QEMU
+  writes the drive; if the program crashed or were killed, Windows would let go of
+  the locks while QEMU went on writing. QEMU now runs in a Windows job object that
+  ends it when the program ends, however it ends. A QEMU started through the UAC
+  wrapper, or a job Windows will not make, is reported in the log. Tested with
+  stand-ins and with real processes in a real job on Windows, not with a real stick.
+  By [@Pietro00x](https://github.com/Pietro00x) in
+  [#94](https://github.com/hackinglabs-stack/install-os-in-usb/pull/94), closes #86.
+
 ## [0.6.0] – 2026-12-23
 
 **Beta.** The program erases the drive you point it at. Use it only with drives and
