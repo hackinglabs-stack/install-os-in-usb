@@ -6,18 +6,20 @@ on a host with qemu-utils and OVMF 4M including its UEFI shell.
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
+import socket
 import struct
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from install_os_in_usb.core import fatimage
 from install_os_in_usb.portable.linux_disk import LinuxDisk
+from install_os_in_usb.portable.qmp import QmpClient
 from install_os_in_usb.portable.session import Session, State
 
 pytestmark = pytest.mark.skipif(
@@ -44,43 +46,56 @@ STARTUP = (
 
 def _boot(folder: Path, disk: LinuxDisk, session: Session) -> bytes:
     shutil.copyfile(VARS, folder / "vars.fd")
-    result = subprocess.run(
-        [
-            "qemu-system-x86_64",
-            "-machine",
-            "q35,accel=tcg",
-            "-cpu",
-            "max",
-            "-m",
-            "256",
-            "-display",
-            "none",
-            "-serial",
-            "file:serial.txt",
-            "-qmp",
-            "stdio",
-            "-nic",
-            "none",
-            "-drive",
-            f"if=pflash,unit=0,format=raw,readonly=on,file={CODE}",
-            "-drive",
-            "if=pflash,unit=1,format=raw,file=vars.fd",
-            "-device",
-            "ich9-ahci,id=ahci",
-            *disk.disk_args(),
-            "-device",
-            "ide-hd,drive=sessiondisk,bus=ahci.0,bootindex=1",
-        ],
-        input=b'{"execute":"qmp_capabilities"}\n',
-        cwd=folder,
-        pass_fds=disk.pass_fds,
-        capture_output=True,
-        timeout=90,
-        check=True,
-    )
-    for line in result.stdout.splitlines():
-        session.event(json.loads(line))
-    assert session.exited(result.returncode) == State.DECIDING, result.stdout
+    channel, peer = socket.socketpair()
+    with channel, peer, (folder / "qemu.stderr").open("wb") as errors:
+        client = QmpClient(channel, session)
+        with subprocess.Popen(
+            [
+                "qemu-system-x86_64",
+                "-machine",
+                "q35,accel=tcg",
+                "-cpu",
+                "max",
+                "-m",
+                "256",
+                "-display",
+                "none",
+                "-serial",
+                "file:serial.txt",
+                "-chardev",
+                f"socket,id=qmp,fd={peer.fileno()}",
+                "-mon",
+                "chardev=qmp,mode=control",
+                "-nic",
+                "none",
+                "-drive",
+                f"if=pflash,unit=0,format=raw,readonly=on,file={CODE}",
+                "-drive",
+                "if=pflash,unit=1,format=raw,file=vars.fd",
+                "-device",
+                "ich9-ahci,id=ahci",
+                *disk.disk_args(),
+                "-device",
+                "ide-hd,drive=sessiondisk,bus=ahci.0,bootindex=1",
+            ],
+            cwd=folder,
+            pass_fds=(*disk.pass_fds, peer.fileno()),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=errors,
+        ) as process:
+            peer.close()
+            try:
+                client.negotiate(timeout=10)
+                code = process.wait(timeout=90)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+        assert client.finish(code) == State.DECIDING, (
+            client.monitor_error,
+            (folder / "qemu.stderr").read_text(),
+        )
     return (folder / "serial.txt").read_bytes()
 
 
@@ -155,3 +170,41 @@ def test_discard_save_and_reboot(tmp_path: Path) -> None:
         assert b"SES-9372" in log and b"CREATING" not in log
         session.discard()
     assert base.read_bytes() == original
+
+
+def test_qemu_acknowledges_powerdown_but_host_exit_cannot_save() -> None:
+    if os.geteuid() == 0:
+        pytest.skip("Run this integration test as an ordinary user")
+    if not shutil.which("qemu-system-x86_64"):
+        pytest.skip("Missing qemu-system-x86_64")
+    host, peer = socket.socketpair()
+    with host, peer:
+        client = QmpClient(host, Session(Mock()))
+        with subprocess.Popen(
+            [
+                "qemu-system-x86_64",
+                "-machine",
+                "q35,accel=tcg",
+                "-S",
+                "-nodefaults",
+                "-display",
+                "none",
+                "-nic",
+                "none",
+                "-chardev",
+                f"socket,id=qmp,fd={peer.fileno()}",
+                "-mon",
+                "chardev=qmp,mode=control",
+            ],
+            pass_fds=(peer.fileno(),),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+        ) as process:
+            peer.close()
+            try:
+                client.negotiate(timeout=10)
+                client.request_shutdown()
+            finally:
+                process.kill()
+                code = process.wait()
+        assert client.finish(code) is State.INTERRUPTED

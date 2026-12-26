@@ -68,6 +68,11 @@ class Session:
         elif name in ("GUEST_PANICKED", "BLOCK_IO_ERROR", "BLOCK_IMAGE_CORRUPTED"):
             self._failed = True
 
+    def monitor_failed(self) -> None:
+        """Keep saving disabled if shutdown or storage events may have been lost."""
+        self._require(State.RUNNING)
+        self._failed = True
+
     def exited(self, returncode: int) -> State:
         """Call only after reaping the process and releasing its file handles."""
         self._require(State.RUNNING)
