@@ -40,10 +40,12 @@ def _regular(path: Path) -> os.stat_result:
 
 
 class LinuxDisk:
-    """Hold the base lock through verification and the caller's activation step.
+    """Keep the original image locked and read-only through verification.
 
-    Use as a context manager. Reap all child processes before closing. A
-    successful stage leaves a complete plaintext RAW for the caller to manage.
+    This lock follows the open file. The launcher must hold a separate stable
+    volume lock across any change to the active image name. Reap all child
+    processes before closing. A stage returns a plaintext RAW for the caller
+    to manage.
     """
 
     def __init__(self, base: Path, qemu_img: Path) -> None:
