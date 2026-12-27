@@ -280,7 +280,7 @@ install-os-in-usb                # or: python -m install_os_in_usb
 
 This installs the program, **not** the system tools it drives. QEMU, the UEFI
 firmware and the rest of the list above still have to be installed separately;
-the **Check requirements** button tells you what is missing. Self-contained
+the **Check before writing** button tells you what is missing. Self-contained
 packages — an AppImage, a `.deb` and a Windows installer — arrive with v0.4.
 
 ## Installation (from source, for development)
@@ -321,8 +321,10 @@ tests/                 # automated tests
 ## Using VM mode
 
 1. Install the requirements listed above.
-2. Start the program and press **Check requirements** to check that QEMU and the
-   UEFI firmware were found.
+2. Start the program, pick the ISO and the target drive and press **Check before
+   writing**: it checks that QEMU and the UEFI firmware were found, that the image
+   reads as expected, that the method runs on this computer and that the system
+   fits on the drive. It writes nothing.
 3. Pick the ISO and the target drive, then choose **Review and confirm**, type
    the confirmation word and click **Erase and install**. All data on the drive will be erased.
 4. The installer of the chosen operating system opens in a QEMU window. Complete
@@ -399,7 +401,7 @@ without it, the program tells you the exact command for the build you use
    extracted, the live layer is removed and a removable UEFI GRUB is installed, so
    the drive boots on machines it has never seen.
 
-Pressing **Check requirements** reports this mode's own tools, not QEMU's: the
+Pressing **Check before writing** reports this mode's own tools, not QEMU's: the
 check follows whichever mode is selected.
 
 The bootloader is GRUB at the removable media path `EFI/BOOT/BOOTX64.EFI`, behind

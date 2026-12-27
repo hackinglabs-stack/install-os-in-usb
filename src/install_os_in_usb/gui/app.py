@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from install_os_in_usb import __version__, resources
-from install_os_in_usb.backends import image_writer, registry, vm
+from install_os_in_usb.backends import image_writer, preflight, registry, vm
 from install_os_in_usb.backends.base import (
     OFFERED_LOCALES,
     OFFERED_TIME_ZONES,
@@ -121,9 +121,16 @@ class MainWindow(QMainWindow):
         self.intro = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.heading = label(translate("MainWindow", "Prepare USB drive"), "heading")
         self.intro.addWidget(self.heading, 1)
-        self.requirements_btn = QPushButton(translate("MainWindow", "Check requirements"))
-        self.requirements_btn.clicked.connect(self._show_requirements)
-        self.intro.addWidget(self.requirements_btn)
+        self.check_btn = QPushButton(translate("MainWindow", "Check before writing"))
+        self.check_btn.setToolTip(
+            translate(
+                "MainWindow",
+                "Checks the requirements, the image, the method and the space. "
+                "Nothing is written to the drive.",
+            )
+        )
+        self.check_btn.clicked.connect(self._run_checks)
+        self.intro.addWidget(self.check_btn)
         body.addLayout(self.intro)
         self.beta_banner = label(
             translate(
@@ -154,13 +161,18 @@ class MainWindow(QMainWindow):
         self.iso_edit.textChanged.connect(self._update_summary)
         self.disk_combo.currentIndexChanged.connect(self._update_summary)
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+        self._clear_on_change()
+        self._adapt_layout()
+
+    def _clear_on_change(self) -> None:
+        """A result or a check outcome is only true for the choices it was made for."""
         for changed in (
             self.iso_edit.textChanged,
             self.disk_combo.currentIndexChanged,
             self.mode_combo.currentIndexChanged,
         ):
             changed.connect(self._clear_result)
-        self._adapt_layout()
+            changed.connect(self._clear_checks)
 
     def _build_header(self) -> QFrame:
         header = QFrame()
@@ -375,7 +387,7 @@ class MainWindow(QMainWindow):
         for widget in (
             self.form_card,
             self.log_area,
-            self.requirements_btn,
+            self.check_btn,
             self.review_box,
             self.status_badge,
         ):
@@ -428,19 +440,46 @@ class MainWindow(QMainWindow):
         self.source_name.setMinimumWidth(1)
         self.source_name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.method_name = label()
+        self.boot_name = label()
         for name, value in (
             (translate("MainWindow", "Image"), self.source_name),
             (translate("MainWindow", "Method"), self.method_name),
+            # How the prepared drive starts later, not how it is prepared.
+            (translate("MainWindow", "Startup"), self.boot_name),
         ):
             row = QHBoxLayout()
             row.addWidget(label(name, "muted", wrap=False))
             value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             row.addWidget(value, 1)
             summary.addLayout(row)
+        summary.addWidget(self._build_checks())
         self._build_install_actions(summary)
         layout.addWidget(self.review_box)
         layout.addStretch()
         return card
+
+    def _build_checks(self) -> QFrame:
+        """The outcome of "Check before writing": one line per topic, hidden until asked."""
+        self.check_panel = QFrame()
+        self.check_panel.setObjectName("result")
+        self.check_panel.setAccessibleName(translate("MainWindow", "Checks before writing"))
+        panel = QVBoxLayout(self.check_panel)
+        panel.setContentsMargins(12, 12, 12, 12)
+        panel.setSpacing(6)
+        panel.addWidget(label(translate("MainWindow", "Checks before writing"), "title"))
+        self.check_lines: dict[preflight.Topic, QLabel] = {}
+        for topic in preflight.Topic:
+            line = label()
+            line.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            # A long path or message must wrap without widening the scroll area.
+            line.setMinimumWidth(1)
+            line.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            self.check_lines[topic] = line
+            panel.addWidget(line)
+        self.check_note = label("", "muted")
+        panel.addWidget(self.check_note)
+        self.check_panel.hide()
+        return self.check_panel
 
     def _build_install_actions(self, summary: QVBoxLayout) -> None:
         self.stage = label("", "title")
@@ -687,6 +726,7 @@ class MainWindow(QMainWindow):
                 InstallMode.IMAGE: translate("MainWindow", "Disk image"),
             }[mode]
         )
+        self.boot_name.setText(self._startup(mode))
         problem = registry.host_problem(mode)
         self.mode_hint.setText(problem or self._mode_help(mode))
         self._show_drive(disk)
@@ -713,6 +753,23 @@ class MainWindow(QMainWindow):
         else:
             self.start_btn.setEnabled(not self._busy)
             self.caption.setText(translate("MainWindow", "Reviewing does not write to the drive."))
+
+    @staticmethod
+    def _startup(mode: InstallMode) -> str:
+        """How the drive starts once prepared, as each engine sets it up.
+
+        VM mode runs OVMF only and offline Debian/Ubuntu installs a removable
+        UEFI GRUB; offline Windows runs ``bcdboot /f UEFI``.  A disk image
+        starts however it was built.
+        """
+        if mode is InstallMode.IMAGE:
+            return translate("MainWindow", "As built into the image")
+        # Firmware and boot loader names: the same in every language.
+        return {
+            InstallMode.VM: "UEFI",
+            InstallMode.LINUX_OFFLINE: "UEFI · GRUB",
+            InstallMode.WINDOWS_OFFLINE: "UEFI · Windows Boot Manager",
+        }[mode]
 
     @staticmethod
     def _mode_help(mode: InstallMode) -> str:
@@ -1005,31 +1062,59 @@ class MainWindow(QMainWindow):
                 )
         self._update_summary()
 
-    def _show_requirements(self) -> None:
+    def _run_checks(self) -> None:
+        """Answer "can this run?" on screen, without writing anything.
+
+        The outcome stays in the summary, next to the action it is about;
+        the log gets the same lines and the full list of requirements for a
+        bug report.  The backends check again before they write.
+        """
         mode = InstallMode(self.mode_combo.currentData())
-        requirements = registry.check_requirements(mode)
-        if not requirements:
-            self._log(
-                translate("MainWindow", 'No requirements to check for "{mode}".').format(
-                    mode=self.mode_combo.currentText()
-                )
-            )
-            QMessageBox.information(
-                self,
-                translate("MainWindow", "Requirements"),
-                translate("MainWindow", "This mode is not available yet."),
-            )
-            return
-        # A mark, then the name and the detail the backend already translated.
-        lines = [f"{'✔' if r.found else '✘'}  {r.name}: {r.detail}" for r in requirements]
+        checks = preflight.run(self.iso_edit.text().strip(), self.selected_disk(), mode)
+        marks = {
+            preflight.Status.OK: "✔",
+            preflight.Status.WARNING: "⚠",
+            preflight.Status.PROBLEM: "✘",
+        }
         self._log(
-            translate("MainWindow", 'Requirements for the "{mode}" mode:').format(
+            translate("MainWindow", 'Checks before writing, "{mode}" mode:').format(
                 mode=self.mode_combo.currentText()
             )
         )
-        for line in lines:
+        for check in checks:
+            line = translate("MainWindow", "{mark} {topic} · {status}: {detail}").format(
+                mark=marks[check.status],
+                topic=preflight.topic_name(check.topic),
+                status=preflight.status_name(check.status),
+                detail=check.detail,
+            )
+            widget = self.check_lines[check.topic]
+            widget.setText(line)
+            widget.setObjectName("" if check.status is preflight.Status.OK else "notice")
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
             self._log(f"  {line}")
-        QMessageBox.information(self, translate("MainWindow", "Requirements"), "\n".join(lines))
+        for requirement in registry.check_requirements(mode):
+            # A mark, then the name and the detail the backend already translated.
+            mark = "✔" if requirement.found else "✘"
+            self._log(f"    {mark}  {requirement.name}: {requirement.detail}")
+        self.check_note.setText(
+            translate(
+                "MainWindow",
+                "Something blocks the installation. Nothing was written to the drive.",
+            )
+            if preflight.blocked(checks)
+            else translate("MainWindow", "Nothing was written to the drive.")
+        )
+        self.check_panel.show()
+        self.scroll.ensureWidgetVisible(self.check_panel)
+
+    def _clear_checks(self) -> None:
+        """An outcome is only true for the choices it was made for."""
+        self.check_panel.hide()
+        for line in self.check_lines.values():
+            line.clear()
+        self.check_note.clear()
 
     def log_report(self) -> str:
         """The log with the header a bug report needs (see ``core/report.py``)."""
@@ -1225,7 +1310,7 @@ class MainWindow(QMainWindow):
     def _set_running(self, running: bool) -> None:
         self._busy = running
         self.launch_btn.setEnabled(not running)
-        self.requirements_btn.setEnabled(not running)
+        self.check_btn.setEnabled(not running)
         self.start_btn.setVisible(not running)
         self.caption.setVisible(not running)
         self.stage.setVisible(running)
@@ -1233,6 +1318,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setVisible(running)
         if running:
             self._clear_result()
+            self._clear_checks()
             self.log_btn.setChecked(True)
             self._show_progress(0)
         self._update_summary()

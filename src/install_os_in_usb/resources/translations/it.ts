@@ -284,10 +284,6 @@ Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com
         <translation>Mostra l&apos;output completo di QEMU nel registro</translation>
     </message>
     <message>
-        <source>Check requirements</source>
-        <translation>Controlla requisiti</translation>
-    </message>
-    <message>
         <source>Save log…</source>
         <translation>Salva registro…</translation>
     </message>
@@ -310,6 +306,14 @@ Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com
     <message>
         <source>Prepare USB drive</source>
         <translation>Prepara il disco USB</translation>
+    </message>
+    <message>
+        <source>Check before writing</source>
+        <translation>Controlla prima di scrivere</translation>
+    </message>
+    <message>
+        <source>Checks the requirements, the image, the method and the space. Nothing is written to the drive.</source>
+        <translation>Controlla requisiti, immagine, metodo e spazio. Sul disco non viene scritto nulla.</translation>
     </message>
     <message>
         <source>⚠  BETA VERSION {version} · Only use a drive you can afford to lose. Always keep a backup.</source>
@@ -400,6 +404,14 @@ Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com
         <translation>Metodo</translation>
     </message>
     <message>
+        <source>Startup</source>
+        <translation>Avvio</translation>
+    </message>
+    <message>
+        <source>Checks before writing</source>
+        <translation>Controlli prima della scrittura</translation>
+    </message>
+    <message>
         <source>Installation progress</source>
         <translation>Avanzamento installazione</translation>
     </message>
@@ -442,6 +454,10 @@ Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com
     <message>
         <source>Reviewing does not write to the drive.</source>
         <translation>Puoi rivedere la destinazione prima di scrivere sul disco.</translation>
+    </message>
+    <message>
+        <source>As built into the image</source>
+        <translation>Come previsto dall&apos;immagine</translation>
     </message>
     <message>
         <source>Run the ISO installer in a virtual machine.</source>
@@ -532,18 +548,6 @@ Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com
         <translation>Rilevati {count} dischi USB.</translation>
     </message>
     <message>
-        <source>No requirements to check for &quot;{mode}&quot;.</source>
-        <translation>Nessun requisito da controllare per «{mode}».</translation>
-    </message>
-    <message>
-        <source>Requirements</source>
-        <translation>Requisiti</translation>
-    </message>
-    <message>
-        <source>This mode is not available yet.</source>
-        <translation>Questa modalità non è ancora disponibile.</translation>
-    </message>
-    <message>
         <source>Drive identifier · {serial}</source>
         <translation>Identificatore del disco · {serial}</translation>
     </message>
@@ -578,10 +582,6 @@ Scarta elimina le modifiche della sessione e lascia il sistema sul disco USB com
     <message>
         <source>Selected ISO: {path}</source>
         <translation>ISO selezionata: {path}</translation>
-    </message>
-    <message>
-        <source>Requirements for the &quot;{mode}&quot; mode:</source>
-        <translation>Requisiti della modalità «{mode}»:</translation>
     </message>
     <message>
         <source>Save log</source>
@@ -622,6 +622,22 @@ Scrivi {word} per continuare:</translation>
     <message>
         <source>Not enough space. Minimum drive size · {size} GB</source>
         <translation>Spazio insufficiente. Capacità minima · {size} GB</translation>
+    </message>
+    <message>
+        <source>Checks before writing, &quot;{mode}&quot; mode:</source>
+        <translation>Controlli prima della scrittura, modalità «{mode}»:</translation>
+    </message>
+    <message>
+        <source>{mark} {topic} · {status}: {detail}</source>
+        <translation>{mark} {topic} · {status}: {detail}</translation>
+    </message>
+    <message>
+        <source>Something blocks the installation. Nothing was written to the drive.</source>
+        <translation>Qualcosa blocca l&apos;installazione. Non è stato scritto nulla sul disco.</translation>
+    </message>
+    <message>
+        <source>Nothing was written to the drive.</source>
+        <translation>Non è stato scritto nulla sul disco.</translation>
     </message>
     <message>
         <source>Missing information</source>
@@ -1263,6 +1279,117 @@ Senza opzioni si apre la finestra del programma.
     <message>
         <source>Warning: the network configuration was not checked (code {code}). {detail}</source>
         <translation>Attenzione: configurazione di rete non controllata (codice {code}). {detail}</translation>
+    </message>
+</context>
+<context>
+    <name>preflight</name>
+    <message>
+        <source>Requirements</source>
+        <translation>Requisiti</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Immagine</translation>
+    </message>
+    <message>
+        <source>Compatibility</source>
+        <translation>Compatibilità</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Spazio</translation>
+    </message>
+    <message>
+        <source>ready</source>
+        <translation>pronto</translation>
+    </message>
+    <message>
+        <source>check this</source>
+        <translation>da verificare</translation>
+    </message>
+    <message>
+        <source>blocked</source>
+        <translation>bloccato</translation>
+    </message>
+    <message>
+        <source>This method is not available yet.</source>
+        <translation>Questo metodo non è ancora disponibile.</translation>
+    </message>
+    <message>
+        <source>Missing: {names}.</source>
+        <translation>Mancano: {names}.</translation>
+    </message>
+    <message>
+        <source>Everything needed was found. Optional, not found: {names}.</source>
+        <translation>È stato trovato tutto il necessario. Facoltativi non trovati: {names}.</translation>
+    </message>
+    <message>
+        <source>Everything this method needs was found.</source>
+        <translation>È stato trovato tutto ciò che serve a questo metodo.</translation>
+    </message>
+    <message>
+        <source>No image chosen.</source>
+        <translation>Nessuna immagine scelta.</translation>
+    </message>
+    <message>
+        <source>File not found.</source>
+        <translation>File non trovato.</translation>
+    </message>
+    <message>
+        <source>The file is empty.</source>
+        <translation>Il file è vuoto.</translation>
+    </message>
+    <message>
+        <source>The file cannot be read: {error}</source>
+        <translation>Impossibile leggere il file: {error}</translation>
+    </message>
+    <message>
+        <source>{size} GB, but the file does not look like an ISO image.</source>
+        <translation>{size} GB, ma il file non sembra un&apos;immagine ISO.</translation>
+    </message>
+    <message>
+        <source>ISO image, {size} GB.</source>
+        <translation>Immagine ISO, {size} GB.</translation>
+    </message>
+    <message>
+        <source>Compressed disk image: its unpacked size is only known while writing.</source>
+        <translation>Immagine disco compressa: la dimensione decompressa si conosce solo durante la scrittura.</translation>
+    </message>
+    <message>
+        <source>Disk image, {size} GB unpacked.</source>
+        <translation>Immagine disco, {size} GB decompressa.</translation>
+    </message>
+    <message>
+        <source>This looks like a disk image: the method for it is &quot;Disk image as it is&quot;.</source>
+        <translation>Sembra un&apos;immagine disco: il metodo adatto è «Immagine disco così com&apos;è».</translation>
+    </message>
+    <message>
+        <source>An ISO is written as it is with this method: nothing is installed.</source>
+        <translation>Con questo metodo una ISO viene scritta così com&apos;è: non viene installato nulla.</translation>
+    </message>
+    <message>
+        <source>This computer can run the chosen method.</source>
+        <translation>Questo computer può usare il metodo scelto.</translation>
+    </message>
+    <message>
+        <source>No target drive selected.</source>
+        <translation>Nessun disco di destinazione selezionato.</translation>
+    </message>
+    <message>
+        <source>Choose an image to estimate space.</source>
+        <translation>Scegli un&apos;immagine per calcolare lo spazio richiesto.</translation>
+    </message>
+    <message>
+        <source>The space required cannot be compared before writing.</source>
+        <translation>Lo spazio richiesto non si può confrontare prima della scrittura.</translation>
+    </message>
+    <message>
+        <source>The image takes {needed} GB, the drive has {size} GB.</source>
+        <translation>L&apos;immagine occupa {needed} GB, il disco ne ha {size}.</translation>
+    </message>
+    <message>
+        <source>Needs at least {needed} GB, the drive has {size} GB.</source>
+        <translation>Servono almeno {needed} GB, il disco ne ha {size}.</translation>
     </message>
 </context>
 <context>
