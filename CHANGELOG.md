@@ -10,6 +10,18 @@ the work.
 Planned work is tracked in the
 [milestones](https://github.com/hackinglabs-stack/install-os-in-usb/milestones).
 
+### Added
+
+- **Check before writing.** The "Check requirements" button becomes **Check before
+  writing**: with the image, drive and method chosen, it reports in the summary,
+  next to "Review and confirm", one outcome each for the requirements, the image,
+  the compatibility with this computer and the space, marked ready, check this or
+  blocked. It only reads: nothing is written and the drive stays selected. The
+  outcome is cleared as soon as a choice changes, and the log keeps the same lines
+  for a bug report. The summary also says how the drive will start (UEFI, and with
+  which boot loader). Tested with simulated drives only. Work by the Claude agent
+  ([#101](https://github.com/hackinglabs-stack/install-os-in-usb/pull/101)).
+
 ## [0.7.0] – 2026-12-26
 
 **Beta.** The program erases the drive you point it at. Use it only with drives and

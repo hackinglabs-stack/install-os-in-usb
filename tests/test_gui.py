@@ -501,10 +501,87 @@ def test_failed_or_cancelled_run_keeps_details_without_eject_advice(window, monk
     assert "espellilo" not in window.result_note.text()
 
 
-def test_the_requirements_button_writes_a_report(window, monkeypatch):
-    monkeypatch.setattr(gui_app.QMessageBox, "information", staticmethod(lambda *a, **k: None))
-    window._show_requirements()
+def test_the_check_button_writes_a_report(window):
+    window.check_btn.click()
     assert "QEMU" in window.log.toPlainText()
+
+
+def iso_file(tmp_path, size: int = 4096) -> str:
+    """A tiny file with the ISO 9660 identifier where a real ISO has it."""
+    path = tmp_path / "debian test.iso"
+    data = bytearray(max(size, 16 * 2048 + 6))
+    data[16 * 2048 : 16 * 2048 + 6] = b"\x01CD001"
+    path.write_bytes(bytes(data))
+    return str(path)
+
+
+def all_found(monkeypatch):
+    from install_os_in_usb.backends.base import Requirement
+
+    monkeypatch.setattr(
+        gui_app.registry, "check_requirements", lambda mode: [Requirement("QEMU", True, "8.2")]
+    )
+
+
+def test_checks_before_writing_show_four_outcomes_and_write_nothing(
+    window, tmp_path, monkeypatch
+):
+    all_found(monkeypatch)
+    monkeypatch.setattr(gui_app, "InstallWorker", lambda request: pytest.fail("worker created"))
+    monkeypatch.setattr(
+        gui_app.EraseDialog, "get_text", staticmethod(lambda *a: pytest.fail("confirmation"))
+    )
+    window.iso_edit.setText(iso_file(tmp_path))
+    assert not window.check_panel.isVisibleTo(window)
+    window.check_btn.click()
+    assert window.check_panel.isVisibleTo(window)
+    lines = [window.check_lines[t].text() for t in gui_app.preflight.Topic]
+    assert [line.split(" ")[1] for line in lines] == [
+        "Requisiti",
+        "Immagine",
+        "Compatibilità",
+        "Spazio",
+    ]
+    assert all(line.startswith("✔") for line in lines), lines
+    assert "Non è stato scritto nulla" in window.check_note.text()
+    assert window.selected_disk() == FAKE_DISK
+    assert not window.running
+
+
+def test_a_blocking_check_is_on_screen_not_only_in_the_log(window, tmp_path, monkeypatch):
+    all_found(monkeypatch)
+    window.iso_edit.setText(iso_file(tmp_path))
+    use_disk(window, Disk(device="/dev/sdy", model="Piccola", size_gb=4.0, removable=True))
+    window.check_btn.click()
+    space = window.check_lines[gui_app.preflight.Topic.SPACE]
+    assert space.text().startswith("✘")
+    assert space.objectName() == "notice"
+    assert space.isVisibleTo(window)
+    assert "blocca" in window.check_note.text()
+
+
+def test_check_outcomes_are_cleared_when_a_choice_changes(window, tmp_path, monkeypatch):
+    all_found(monkeypatch)
+    window.iso_edit.setText(iso_file(tmp_path))
+    window.check_btn.click()
+    assert window.check_panel.isVisibleTo(window)
+    window.disk_combo.setCurrentIndex(-1)
+    assert not window.check_panel.isVisibleTo(window)
+    assert all(not line.text() for line in window.check_lines.values())
+
+
+@pytest.mark.parametrize(
+    ("mode", "startup"),
+    [
+        (InstallMode.VM, "UEFI"),
+        (InstallMode.LINUX_OFFLINE, "UEFI · GRUB"),
+        (InstallMode.WINDOWS_OFFLINE, "UEFI · Windows Boot Manager"),
+        (InstallMode.IMAGE, "Come previsto dall'immagine"),
+    ],
+)
+def test_the_summary_says_how_the_drive_will_start(window, mode, startup):
+    select_mode(window, mode)
+    assert window.boot_name.text() == startup
 
 
 def test_cancel_without_a_running_install_does_nothing(window):
@@ -700,7 +777,7 @@ def test_launch_view_has_no_install_action(window):
     window.launch_btn.click()
     assert window.launch_card.isVisibleTo(window)
     assert not window.start_btn.isVisibleTo(window)
-    assert not window.requirements_btn.isVisibleTo(window)
+    assert not window.check_btn.isVisibleTo(window)
     window.prepare_btn.click()
     assert window.start_btn.isVisibleTo(window)
     assert not window.launch_card.isVisibleTo(window)

@@ -289,7 +289,7 @@ install-os-in-usb                # oppure: python -m install_os_in_usb
 
 Questo installa il programma, **non** gli strumenti di sistema che il programma
 usa. QEMU, i firmware UEFI e il resto dell'elenco qui sopra vanno comunque
-installati a parte; il pulsante **Controlla requisiti** dice che cosa manca.
+installati a parte; il pulsante **Controlla prima di scrivere** dice che cosa manca.
 I pacchetti completi — AppImage, `.deb` e installer per Windows — arrivano con
 la v0.4.
 
@@ -331,8 +331,10 @@ tests/                 # test automatici
 ## Uso della modalità macchina virtuale
 
 1. Installa i requisiti elencati qui sopra.
-2. Avvia il programma e premi **Controlla requisiti** per verificare che QEMU e il
-   firmware UEFI siano stati trovati.
+2. Avvia il programma, scegli la ISO e il disco di destinazione e premi **Controlla
+   prima di scrivere**: verifica che QEMU e il firmware UEFI siano stati trovati,
+   che l'immagine sia leggibile, che il metodo funzioni su questo computer e che il
+   sistema entri nel disco. Non scrive nulla.
 3. Scegli la ISO e il disco di destinazione, premi **Rivedi e conferma**, scrivi
    la parola richiesta e premi **Cancella e installa**. Tutti i dati sul disco
    verranno cancellati.
@@ -414,8 +416,8 @@ oppure `sudo -E install-os-in-usb`).
    estratto, il livello live viene rimosso e viene installato un GRUB UEFI
    rimovibile, così il disco si avvia anche su computer che non ha mai visto.
 
-Il pulsante **Controlla requisiti** mostra gli strumenti di questa modalità, non
-quelli di QEMU: il controllo segue la modalità selezionata.
+Il pulsante **Controlla prima di scrivere** mostra gli strumenti di questa
+modalità, non quelli di QEMU: il controllo segue la modalità selezionata.
 
 Il bootloader è GRUB nel percorso dei supporti rimovibili `EFI/BOOT/BOOTX64.EFI`,
 dietro lo shim firmato quando l'immagine lo contiene (così il disco parte anche con
