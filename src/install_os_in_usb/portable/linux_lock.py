@@ -3,7 +3,8 @@
 The launcher resolves its trusted volume path and supplies the same stable
 lock path for every session on that volume. It owns this lock separately
 from the descriptor lock in LinuxDisk and keeps it through recovery or
-activation. Cooperating launchers must never rename or unlink the lock.
+activation. The lock coordinates cooperating launchers on this host. They must never
+rename or unlink it. Native boot does not take this lock.
 """
 
 from __future__ import annotations

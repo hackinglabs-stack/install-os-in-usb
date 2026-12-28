@@ -53,6 +53,7 @@ MODULES: tuple[str, ...] = (
     "install_os_in_usb.portable.linux_lock",
     "install_os_in_usb.portable.qmp",
     "install_os_in_usb.portable.session",
+    "install_os_in_usb.portable.windows_lock",
     "install_os_in_usb.resources",
 )
 
