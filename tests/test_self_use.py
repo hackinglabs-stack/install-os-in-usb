@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,6 +19,10 @@ import pytest
 
 from install_os_in_usb.core import self_use
 from install_os_in_usb.core.self_use import SelfUse, linux_self_use, parse_mountinfo
+
+if sys.platform != "linux":
+    # Device numbers (os.makedev) and /sys exist only on Linux, as does the check.
+    pytest.skip("Linux-only check", allow_module_level=True)
 
 USB_PART = os.makedev(8, 17)  # sdb1, the exFAT volume holding the images
 SYSTEM_PART = os.makedev(259, 2)  # nvme0n1p2, the PC's own disk
