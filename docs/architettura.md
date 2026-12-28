@@ -21,6 +21,7 @@
 | `resources/` | L'icona del programma e le traduzioni (`translations/<lingua>.ts`), distribuite dentro il pacchetto. |
 | `gui/app.py` | L'unica finestra: modulo, registro, barra di avanzamento, conferme. |
 | `gui/desktop.py` | L'aspetto della finestra: i suoi temi chiaro e scuro, con il contrasto WCAG 2.2 AA verificato dai test, e, quando il sistema chiede l'alto contrasto, solo dimensioni e spaziature, con i colori del sistema (Qt 6.10+ su ogni piattaforma; su Windows l'impostazione viene letta anche direttamente). |
+| `gui/launcher.py` | **Avvia il mio sistema**, la finestra separata della sessione portatile (#78, sperimentale, non ancora collegata al motore): gli stati del motore della sessione, *Salva sulla USB* e *Scarta* con conferma; la chiusura non decide mai. |
 | `gui/worker.py` | `QThread` che esegue un backend e riporta i risultati con i segnali. |
 | `core/drivecheck.py` | Il controllo del disco che ogni script shell con privilegi ripete dopo la richiesta della password: stessa dimensione, stesso numero di serie, stesso `diskseq` (non ricollegato), partizioni su quel disco. |
 | `core/disks.py` | Rilevazione dei dischi rimovibili (`lsblk` su Linux, `Get-Disk` su Windows) e i controlli che tengono il programma lontano dal disco sbagliato (vedi *Sicurezza dei dischi*). |
@@ -33,6 +34,7 @@
 | `core/hostsettings.py` | Il fuso orario e la lingua di questo computer, da cui il modulo parte invece che da un valore fisso. Non risponde niente quando non riesce a saperlo. |
 | `core/i18n.py` | La lingua dell'interfaccia: `translate()` per ogni messaggio, della finestra come dei backend, e i cataloghi di Qt Linguist che legge (vedi *Lingua dell'interfaccia*). |
 | `core/report.py` | L'intestazione del registro salvato con **Salva registro…**. |
+| `core/self_use.py` | Prima che l'avviatore portatile apra l'immagine su Linux: rifiuta se questo PC è già avviato da quell'immagine, tramite un dispositivo loop collegato al file o un dispositivo device-mapper/md sul volume che la contiene (`vtoyboot` di Ventoy). Legge solo `/sys` e `/proc/self/mountinfo`, non richiede privilegi e, se non può stabilirlo, rifiuta (#78). |
 | `core/proc.py` | Avvia i processi figli senza aprire una finestra della console su Windows. |
 | `backends/base.py` | Tipi comuni a tutti i backend: richiesta, impostazioni, errori. |
 | `backends/registry.py` | Quale motore serve quale modalità, e i requisiti di quella modalità. L'interfaccia chiede qui invece di importare i backend uno per uno. |

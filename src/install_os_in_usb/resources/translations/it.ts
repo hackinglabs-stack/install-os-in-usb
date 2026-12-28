@@ -1407,6 +1407,29 @@ Senza opzioni si apre la finestra del programma.
     </message>
 </context>
 <context>
+    <name>self_use</name>
+    <message>
+        <source>This PC is already using the system image ({devices}). If you started this PC from the USB drive, use the system directly instead of opening it in a window.</source>
+        <translation>Questo PC sta già usando l&apos;immagine del sistema ({devices}). Se hai avviato il PC dalla chiavetta USB, usa direttamente il sistema invece di aprirlo in una finestra.</translation>
+    </message>
+    <message>
+        <source>This PC is running from the USB drive that holds the system image ({devices}). Opening it in a window could damage it.</source>
+        <translation>Questo PC è avviato dalla chiavetta USB che contiene l&apos;immagine del sistema ({devices}). Aprirla in una finestra potrebbe danneggiarla.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that this PC is not using the system image. It was not opened, to keep it safe.</source>
+        <translation>Non è stato possibile confermare che questo PC non stia usando l&apos;immagine del sistema. Per proteggerla non è stata aperta.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that this PC is not using the system image ({devices}). It was not opened, to keep it safe.</source>
+        <translation>Non è stato possibile confermare che questo PC non stia usando l&apos;immagine del sistema ({devices}). Per proteggerla non è stata aperta.</translation>
+    </message>
+    <message>
+        <source>This PC is not using the system image.</source>
+        <translation>Questo PC non sta usando l&apos;immagine del sistema.</translation>
+    </message>
+</context>
+<context>
     <name>selftest</name>
     <message>
         <source>modules: {count} loaded</source>
