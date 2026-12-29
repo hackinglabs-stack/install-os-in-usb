@@ -21,6 +21,7 @@
 | `resources/` | The application icon and the translations (`translations/<lang>.ts`), shipped inside the package. |
 | `gui/app.py` | The single window: form, log, progress bar, confirmations. |
 | `gui/desktop.py` | The window's look: its own light and dark themes, held to WCAG 2.2 AA contrast by tests, and, when the system asks for high contrast, sizes and spacing only, in the system's colours (Qt 6.10+ on every platform; on Windows the flag is also read directly). |
+| `gui/launcher.py` | **Start my system**, the separate window for the portable session (#78, experimental, not wired to the engine yet): the states of the session engine, *Save to the USB drive* and *Discard* with confirmation, closing never decides. |
 | `gui/worker.py` | `QThread` that runs a backend and reports back through signals. |
 | `core/drivecheck.py` | The drive check every elevated shell script repeats after the password prompt: same size, same serial, same `diskseq` (not plugged in again), partitions on that drive. |
 | `core/disks.py` | Removable drive detection (`lsblk` on Linux, `Get-Disk` on Windows) and the checks that keep the program away from the wrong drive (see *Disk safety*). |
@@ -33,6 +34,7 @@
 | `core/hostsettings.py` | This machine's own time zone and language, which the form starts from instead of a fixed default. Answers nothing when it cannot tell. |
 | `core/i18n.py` | The interface language: `translate()` for every message, the window's and the backends' alike, and the Qt Linguist catalogs it reads (see *Interface language*). |
 | `core/report.py` | The header of the log saved with **Salva registro…**. |
+| `core/self_use.py` | Before the portable launcher opens the image on Linux: refuses when this PC is already running from it, through a loop device backed by the image or a device-mapper/md device on the volume that holds it (Ventoy's `vtoyboot`). Reads only `/sys` and `/proc/self/mountinfo`, needs no privileges and fails closed when it cannot tell (#78). |
 | `core/proc.py` | Starts child processes without opening a console window on Windows. |
 | `backends/base.py` | Types shared by every backend: request, settings, errors. |
 | `backends/registry.py` | Which engine serves which mode, and that mode's requirements. The GUI asks here instead of importing backends one by one. |
