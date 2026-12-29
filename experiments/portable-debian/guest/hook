@@ -1,0 +1,12 @@
+#!/bin/sh
+# initramfs-tools hook (experiment for #78): what the local-top script needs to
+# find the root file system inside an image file on an exFAT volume.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+    prereqs) prereqs; exit 0 ;;
+esac
+. /usr/share/initramfs-tools/hook-functions
+manual_add_modules exfat loop
+copy_exec /usr/sbin/losetup /sbin
+copy_exec /usr/bin/tr /bin

@@ -1,0 +1,41 @@
+#!/bin/sh
+# Bench agent (experiment for #78), started once per boot by bench-agent.service.
+# Reads its action from the small FAT disk labelled BENCHCTL, reports on the
+# serial console with "BENCH:" lines, then powers the guest off.
+exec >/dev/ttyS0 2>&1
+mkdir -p /run/benchctl
+tries=0
+while [ ! -e /dev/disk/by-label/BENCHCTL ] && [ "$tries" -lt 40 ]; do
+    tries=$((tries + 1)); sleep 0.5
+done
+mount -o ro /dev/disk/by-label/BENCHCTL /run/benchctl || echo "BENCH: no control disk"
+action=$(cat /run/benchctl/action 2>/dev/null)
+echo "BENCH: root $(findmnt -no SOURCE /)"
+if source=$(findmnt -no SOURCE /run/install-os-in-usb/volume 2>/dev/null); then
+    echo "BENCH: volume $(readlink -f "$source") $(findmnt -no FSTYPE /run/install-os-in-usb/volume)"
+else
+    echo "BENCH: volume none"
+fi
+echo "BENCH: marker $(grep -o 'install_os_in_usb\.volume=[^ ]*' /proc/cmdline || echo none)"
+for step in $action; do
+    case "$step" in
+        write:*)
+            name=${step#write:}
+            echo "$name" > "/root/bench-$name" && sync && echo "BENCH: wrote $name" ;;
+        initramfs)
+            # What a kernel or initramfs-tools update does: the image's initrd is
+            # rebuilt in place, and the next native boot must still find the root.
+            if update-initramfs -u >/dev/null 2>&1; then
+                if lsinitramfs /initrd.img | grep -q 'scripts/local-top/install-os-in-usb$'; then
+                    echo "BENCH: initramfs updated, hook present"
+                else
+                    echo "BENCH: initramfs updated, hook MISSING"
+                fi
+            else
+                echo "BENCH: initramfs update failed"
+            fi ;;
+    esac
+done
+echo "BENCH: files $(ls /root | sed -n 's/^bench-//p' | sort | tr '\n' ' ')"
+sync
+systemctl poweroff

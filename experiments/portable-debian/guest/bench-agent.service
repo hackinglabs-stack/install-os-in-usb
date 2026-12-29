@@ -1,0 +1,10 @@
+[Unit]
+Description=Bench agent for the portable-debian experiment
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bench-agent
+
+[Install]
+WantedBy=multi-user.target
