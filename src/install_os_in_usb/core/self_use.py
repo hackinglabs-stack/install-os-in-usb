@@ -30,8 +30,12 @@ Limits, so that a CLEAR is read for what it is:
   backing file this user cannot reach (another user's private folder, a mount
   outside this mount namespace) gives UNVERIFIED, never CLEAR.  A path that
   happens to name a *different* existing file is taken at face value.
-* Only this PC is checked.  Another PC using the same stick is the session
-  lock's concern, and a stick moved between PCs while in use is not detected.
+* Only this PC is checked, and the session lock likewise only coordinates the
+  launchers running on its own host.  A stick moved to another PC while a
+  session on the first one was still using it is detected by neither.
+* A view of ``/sys`` that cannot be listed, or that does not show the disk the
+  volume is on, gives UNVERIFIED: a restricted view must not read as "no loop
+  devices".
 * Windows hosts are not covered: a Windows PC cannot be running the Debian
   image natively, and Windows as the installed system is a later phase.
 """
@@ -204,21 +208,44 @@ def _holders(dev: int, sys_dev_block: Path) -> list[str]:
     return found
 
 
-def _loop_backing_files(sys_block: Path) -> Iterable[tuple[str, str]]:
-    """``(loop device, backing file path)`` for every attached loop device."""
-    if not sys_block.is_dir():
-        return
-    for entry in sorted(sys_block.iterdir()):
-        backing = entry / "loop" / "backing_file"
-        if not entry.name.startswith("loop") or not backing.is_file():
+def _block_inventory(sys_block: Path) -> dict[str, Path]:
+    """Every entry of ``/sys/block``, by name.
+
+    An inventory that is missing, cannot be listed or is empty is a restricted
+    view of ``/sys``, not a PC without block devices: it raises ``_Unresolved``.
+    """
+    try:
+        entries = {entry.name: entry for entry in sys_block.iterdir()}
+    except OSError as exc:
+        raise _Unresolved from exc
+    if not entries:
+        raise _Unresolved
+    return entries
+
+
+def _loop_backing_files(inventory: dict[str, Path]) -> Iterable[tuple[str, str]]:
+    """``(loop device, backing file path)`` for every attached loop device.
+
+    An attached loop device whose backing file cannot be read yields an empty
+    path, which the caller cannot resolve and so counts as unknown.
+    """
+    for name in sorted(inventory):
+        backing = inventory[name] / "loop" / "backing_file"
+        if not name.startswith("loop") or not backing.exists():
             continue
         try:
             path = backing.read_text(encoding="utf-8", errors="surrogateescape").rstrip("\n")
         except OSError:
-            yield entry.name, ""
+            yield name, ""
             continue
         if path:
-            yield entry.name, path
+            yield name, path
+
+
+def _disk_name(dev: int, sys_dev_block: Path) -> str:
+    """The whole disk ``dev`` belongs to, as named in ``/sys/block``."""
+    node = Path(os.path.realpath(sys_dev_block / f"{os.major(dev)}:{os.minor(dev)}"))
+    return node.parent.name if (node / "partition").exists() else node.name
 
 
 def linux_self_use(
@@ -231,12 +258,13 @@ def linux_self_use(
     """Whether this Linux PC is already using ``image``; see the module docstring."""
     try:
         info = os.stat(image)
-    except OSError:
+        inventory = _block_inventory(sys_block)
+    except (OSError, _Unresolved):
         return SelfUseResult(SelfUse.UNVERIFIED)
     key = (info.st_dev, info.st_ino)
 
     attached, unknown = [], []
-    for loop, path in _loop_backing_files(sys_block):
+    for loop, path in _loop_backing_files(inventory):
         if path.endswith(_DELETED_SUFFIX):
             # The file it holds was removed: it is not the image visible now.
             continue
@@ -254,6 +282,9 @@ def linux_self_use(
         mounts = parse_mountinfo(mountinfo.read_text(encoding="utf-8", errors="replace"))
         volume = _block_device_of(info.st_dev, mounts)
         holders = [] if volume is None else _holders(volume, sys_dev_block)
+        if volume is not None and _disk_name(volume, sys_dev_block) not in inventory:
+            # The two views of /sys disagree: the loop inventory is partial.
+            raise _Unresolved
     except (OSError, _Unresolved):
         return SelfUseResult(SelfUse.UNVERIFIED)
     if holders:

@@ -185,7 +185,70 @@ def test_device_mapper_on_the_pc_own_disk_does_not_matter(sysfs, image, on_usb, 
 
 
 def test_a_volume_missing_from_sys_fails_closed(sysfs, image, on_usb):
+    sysfs.disk("nvme0n1", os.makedev(259, 0))  # the inventory itself is readable
     assert sysfs.check(image).state is SelfUse.UNVERIFIED
+
+
+# A restricted view of /sys must never read as "no loop devices" (review of
+# d78f8c2 on #102): the stick is visible, the loop inventory is not.
+def test_a_missing_block_inventory_fails_closed(sysfs, image, on_usb, usb):
+    for entry in sysfs.block.iterdir():
+        entry.unlink()
+    sysfs.block.rmdir()
+    assert sysfs.check(image).state is SelfUse.UNVERIFIED
+
+
+def test_an_error_while_listing_the_inventory_fails_closed(
+    sysfs, image, on_usb, usb, monkeypatch
+):
+    real = Path.iterdir
+
+    def refuse(self):
+        if self == sysfs.block:
+            raise PermissionError(13, "Permission denied")
+        return real(self)
+
+    monkeypatch.setattr(Path, "iterdir", refuse)
+    assert sysfs.check(image).state is SelfUse.UNVERIFIED
+
+
+def test_an_empty_inventory_fails_closed(sysfs, image, on_usb, usb):
+    (sysfs.block / "sdb").unlink()
+    assert sysfs.check(image).state is SelfUse.UNVERIFIED
+
+
+def test_an_inventory_without_the_stick_disk_fails_closed(sysfs, image, on_usb, usb):
+    # Only part of /sys/block is visible: an unrelated loop device, not sdb.
+    (sysfs.block / "sdb").unlink()
+    sysfs.loop("loop0", None)
+    assert sysfs.check(image).state is SelfUse.UNVERIFIED
+
+
+def test_an_unreadable_backing_file_fails_closed(sysfs, image, on_usb, usb):
+    node = sysfs.loop("loop4", "/somewhere")
+    (node / "loop" / "backing_file").chmod(0)
+    if os.access(node / "loop" / "backing_file", os.R_OK):
+        pytest.skip("Running as root: permissions do not stop the read")
+    result = sysfs.check(image)
+    assert result.state is SelfUse.UNVERIFIED
+    assert result.devices == ("loop4",)
+
+
+def test_an_unreadable_backing_file_fails_closed_even_as_root(
+    sysfs, image, on_usb, usb, monkeypatch
+):
+    sysfs.loop("loop4", "/somewhere")
+    real = Path.read_text
+
+    def refuse(self, *args, **kwargs):
+        if self.name == "backing_file":
+            raise PermissionError(13, "Permission denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", refuse)
+    result = sysfs.check(image)
+    assert result.state is SelfUse.UNVERIFIED
+    assert result.devices == ("loop4",)
 
 
 def test_a_missing_image_fails_closed(sysfs, tmp_path):
@@ -194,6 +257,7 @@ def test_a_missing_image_fails_closed(sysfs, tmp_path):
 
 def test_an_image_on_tmpfs_has_no_volume_to_map(sysfs, image, monkeypatch):
     monkeypatch.setattr(self_use, "_block_device_of", lambda dev, mounts: None)
+    sysfs.disk("nvme0n1", os.makedev(259, 0))
     assert sysfs.check(image).state is SelfUse.CLEAR
 
 
