@@ -28,6 +28,12 @@ class ManagedFiles:
         self.handles = {}
         self.next_handle = 0
         self.locked = None
+        self.local = True
+
+    def require_local_drive(self, root):
+        assert root == LOCK.anchor
+        if not self.local:
+            raise OSError(errno.ENOTSUP, "Not a local drive")
 
     @contextmanager
     def open(self, path, *, directory=False, create=False):
@@ -107,6 +113,13 @@ def test_reparse_points_and_nonregular_lock_files_are_rejected(files, target, at
         r"C:\outside\..\session.lock",
         r"C:\metadata\session.lock:other",
         r"C:\metadata\NUL.txt",
+        r"C:\metadata\coM¹.txt",
+        r"C:\LPT².temp\session.lock",
+        r"C:\metadata\NUL .txt",
+        r"C:\metadata\CONIN$",
+        "C:\\metadata\\session\x1e.lock",
+        r"C:\metadata.\session.lock",
+        r"C:\metadata\session.lock ",
     ],
 )
 def test_unsafe_windows_paths_are_refused_before_any_api_call(monkeypatch, path):
@@ -115,6 +128,37 @@ def test_unsafe_windows_paths_are_refused_before_any_api_call(monkeypatch, path)
     with pytest.raises(ValueError, match="drive-letter"), WindowsVolumeLock(PureWindowsPath(path)):
         pytest.fail("An invalid lock path was opened")
     forbidden.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", [0, 1, 4, 5, 6])
+def test_nonlocal_or_unsupported_drives_are_refused_before_opening_any_path(monkeypatch, kind):
+    kernel = Mock()
+    kernel.GetDriveTypeW.return_value = kind
+    monkeypatch.setattr(windows_lock, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(windows_lock.ctypes, "WinDLL", Mock(return_value=kernel), raising=False)
+    with pytest.raises(OSError) as exc, WindowsVolumeLock(LOCK):
+        pytest.fail("Opened a lock on an unsupported drive")
+    assert exc.value.errno == errno.ENOTSUP
+    kernel.GetDriveTypeW.assert_called_once_with(LOCK.anchor)
+    kernel.CreateFileW.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", [2, 3])
+def test_local_removable_and_fixed_drives_are_supported(monkeypatch, kind):
+    kernel = Mock()
+    kernel.GetDriveTypeW.return_value = kind
+    monkeypatch.setattr(windows_lock, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(windows_lock.ctypes, "WinDLL", Mock(return_value=kernel), raising=False)
+    windows_lock._WinFiles().require_local_drive(LOCK.anchor)
+    kernel.GetDriveTypeW.assert_called_once_with(LOCK.anchor)
+
+
+def test_check_refuses_a_drive_no_longer_reported_as_local(files):
+    with WindowsVolumeLock(LOCK) as lock:
+        files.local = False
+        with pytest.raises(OSError) as exc:
+            lock.check()
+        assert exc.value.errno == errno.ENOTSUP
 
 
 def test_win32_call_uses_nonblocking_exclusive_lock_without_delete_sharing(monkeypatch):

@@ -28,9 +28,16 @@ _BACKUP_SEMANTICS = 0x02000000
 _ATTRIBUTE_DIRECTORY = 0x10
 _ATTRIBUTE_REPARSE_POINT = 0x400
 _FILE_TYPE_DISK = 1
+_DRIVE_REMOVABLE = 2
+_DRIVE_FIXED = 3
 _INVALID_HANDLE = ctypes.c_void_p(-1).value
 _LOCK_EXCLUSIVE_NOWAIT = 3
 _ERROR_LOCK_VIOLATION = 33
+_FIRST_PRINTABLE_ASCII = 0x20
+_RESERVED_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+    | {prefix + digit for prefix in ("COM", "LPT") for digit in "123456789¹²³"}
+)
 
 
 class _FileInfo(ctypes.Structure):
@@ -83,6 +90,7 @@ class _WinFiles:
             dword,
             handle,
         )
+        self._bind("GetDriveTypeW", wintypes.UINT, wintypes.LPCWSTR)
         self._bind("GetFileType", dword, handle)
         self._bind("GetFileInformationByHandle", boolean, handle, file_info)
         self._bind("LockFileEx", boolean, handle, dword, dword, dword, dword, overlapped)
@@ -94,10 +102,16 @@ class _WinFiles:
         function.restype = result
         function.argtypes = args
 
+    def require_local_drive(self, root: str) -> None:
+        if self._kernel.GetDriveTypeW(root) not in (_DRIVE_REMOVABLE, _DRIVE_FIXED):
+            raise OSError(
+                errno.ENOTSUP, "The volume lock requires a local fixed or removable drive"
+            )
+
     def info(self, handle: int) -> _FileInfo:
         result = _FileInfo()
         if self._kernel.GetFileType(handle) != _FILE_TYPE_DISK:
-            raise OSError(errno.ESTALE, "The volume lock must be on a local filesystem")
+            raise OSError(errno.ESTALE, "Invalid filesystem handle for the volume lock")
         if not self._kernel.GetFileInformationByHandle(handle, ctypes.byref(result)):
             raise ctypes.WinError(ctypes.get_last_error())
         return result
@@ -149,9 +163,9 @@ def _local_path(path: PureWindowsPath) -> bool:
     if not path.is_absolute() or not re.fullmatch(r"[a-zA-Z]:", path.drive) or not path.name:
         return False
     return all(
-        not PureWindowsPath(part).is_reserved()
+        part.partition(".")[0].rstrip(" ").upper() not in _RESERVED_NAMES
         and not part.endswith((".", " "))
-        and not any(ch in part for ch in '<>:"|?*\x00')
+        and not any(ord(ch) < _FIRST_PRINTABLE_ASCII or ch in '<>:"|?*' for ch in part)
         for part in path.parts[1:]
     )
 
@@ -166,6 +180,7 @@ class WindowsVolumeLock:
         self.path = path
         self._closed = False
         self._api = _WinFiles()
+        self._api.require_local_drive(path.anchor)
         with ExitStack() as pending:
             self._parent = pending.enter_context(self._api.open(path.parent, directory=True))
             self._parent_key = self._key(self._parent, directory=True)
@@ -191,6 +206,7 @@ class WindowsVolumeLock:
         """Refuse to proceed when the visible lock path has changed."""
         if self._closed:
             raise RuntimeError("Closed volume lock")
+        self._api.require_local_drive(self.path.anchor)
         with self._api.open(self.path.parent, directory=True) as parent:
             parent_key = self._key(parent, directory=True)
         with self._api.open(self.path) as file:
