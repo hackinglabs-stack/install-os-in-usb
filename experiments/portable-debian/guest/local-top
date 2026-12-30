@@ -1,0 +1,78 @@
+#!/bin/sh
+# initramfs-tools local-top script (experiment for #78).
+#
+# Acts only when the kernel command line carries the marker the selector on the
+# drive writes:
+#   install_os_in_usb.volume=<exFAT volume serial, XXXX-XXXX>
+#   install_os_in_usb.image=/images/<name>.vtoy
+# It mounts that exFAT volume, attaches the image with its partitions and hands
+# the initramfs the partition OF THAT LOOP DEVICE whose UUID is the root=UUID=...
+# of the command line. Another disk with the same file system UUID (a copy of
+# the image, a cloned stick) can then never become the root.
+# Without the marker (the same system started in a window, from the image as a
+# virtual disk) it does nothing. With a marker it cannot honour, it stops the
+# boot instead of starting from some other disk.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+    prereqs) prereqs; exit 0 ;;
+esac
+. /scripts/functions
+
+volume=""
+image=""
+root_uuid=""
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        install_os_in_usb.volume=*) volume=${arg#*=} ;;
+        install_os_in_usb.image=*) image=${arg#*=} ;;
+        root=UUID=*) root_uuid=${arg#root=UUID=} ;;
+    esac
+done
+[ -n "$volume" ] || exit 0
+
+hex='[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'
+# The pattern is meant as a glob: four hex digits, a dash, four hex digits.
+# shellcheck disable=SC2254
+case "$volume" in
+    $hex-$hex) ;;
+    *) panic "install-os-in-usb: malformed volume marker" ;;
+esac
+case "$image" in
+    */../*|*/./*|/images/*/*|*[!A-Za-z0-9._/-]*) panic "install-os-in-usb: refused image path" ;;
+    /images/?*.vtoy) ;;
+    *) panic "install-os-in-usb: refused image path" ;;
+esac
+# GRUB prints the exFAT serial in lower case, udev's by-uuid names use upper case.
+volume=$(echo "$volume" | tr a-f A-F)
+
+modprobe exfat || panic "install-os-in-usb: no exfat module"
+modprobe loop || panic "install-os-in-usb: no loop module"
+
+device="/dev/disk/by-uuid/$volume"
+tries=0
+while [ ! -e "$device" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -le 60 ] || panic "install-os-in-usb: volume $volume not found"
+    sleep 0.5
+done
+
+target=/run/install-os-in-usb/volume
+mkdir -p "$target"
+mount -t exfat "$device" "$target" || panic "install-os-in-usb: cannot mount volume $volume"
+[ -f "$target$image" ] || panic "install-os-in-usb: $image missing on volume $volume"
+[ -n "$root_uuid" ] || panic "install-os-in-usb: no root=UUID= on the command line"
+loopdev=$(losetup -P -f --show "$target$image") || panic "install-os-in-usb: cannot attach $image"
+wait_for_udev 10
+found=""
+for part in "$loopdev"p*; do
+    [ -b "$part" ] || continue
+    if [ "$(blkid -s UUID -o value "$part")" = "$root_uuid" ]; then
+        [ -z "$found" ] || panic "install-os-in-usb: two partitions in $image have the root UUID"
+        found=$part
+    fi
+done
+[ -n "$found" ] || panic "install-os-in-usb: root $root_uuid not inside $image"
+# initramfs-tools reads /conf/param.conf after each local-top script.
+echo "ROOT=$found" >> /conf/param.conf
+log_success_msg "install-os-in-usb: $image attached from volume $volume, root $found"

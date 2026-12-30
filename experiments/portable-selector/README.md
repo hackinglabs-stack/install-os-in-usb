@@ -44,8 +44,8 @@ drive with a matching volume first, as `hd0`.
 
 - **That Debian boots this way.** GRUB reading a file inside the image is not the
   kernel and initramfs finding their root file system in a file on exFAT. That
-  needs either Ventoy with `vtoyboot` or initramfs support of our own, and is the
-  next question for #78.
+  needs either Ventoy with `vtoyboot` or initramfs support of our own. The
+  second option is tested in [`experiments/portable-debian`](../portable-debian).
 - That the partition number is right for every layout the program will make:
   the selector assumes the volume is partition 2.
 - Secure Boot: the selector is an unsigned `grub-mkimage` image.
