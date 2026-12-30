@@ -2,6 +2,7 @@
 
 import errno
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -89,7 +90,7 @@ def test_replaced_base_is_rejected_before_conversion(base, run):
 
 def test_full_device_does_not_create_partial_files(base, run, monkeypatch):
     with LinuxDisk(base, TOOL) as disk:
-        monkeypatch.setattr(os, "statvfs", lambda _: SimpleNamespace(f_bavail=0, f_frsize=512))
+        monkeypatch.setattr(os, "fstatvfs", lambda _: SimpleNamespace(f_bavail=0, f_frsize=512))
         with pytest.raises(OSError) as exc:
             disk.stage()
         assert exc.value.errno == errno.ENOSPC
@@ -131,3 +132,77 @@ def test_never_unlink_a_file_substituted_during_compare(base, run):
         disk.stage()
     assert exc.value.errno == errno.ESTALE
     assert next(base.parent.glob(".pending-*.raw")).read_bytes() == b"other"
+
+
+def test_stage_flushes_data_then_verifies_then_syncs_directory(base, run, monkeypatch):
+    operations = []
+    sync = os.fsync
+
+    def fsync(fd):
+        operations.append("sync-directory" if stat.S_ISDIR(os.fstat(fd).st_mode) else "sync-data")
+        sync(fd)
+
+    def advise(fd, offset, length, advice):
+        assert (offset, length, advice) == (0, 0, os.POSIX_FADV_DONTNEED)
+        assert stat.S_ISREG(os.fstat(fd).st_mode)
+        operations.append("advise")
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    monkeypatch.setattr(os, "posix_fadvise", advise)
+    run.side_effect = lambda args, **kwargs: operations.append(args[1])
+    with LinuxDisk(base, TOOL) as disk:
+        assert disk.stage().is_file()
+    assert operations == ["create", "convert", "sync-data", "advise", "compare", "sync-directory"]
+
+
+def test_directory_sync_error_refuses_staging_and_keeps_base(base, run, monkeypatch):
+    sync = os.fsync
+
+    def fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError(errno.EIO, "simulated metadata sync failure")
+        sync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    with LinuxDisk(base, TOOL) as disk:
+        with pytest.raises(OSError) as exc:
+            disk.stage()
+        assert exc.value.errno == errno.EIO
+        assert list(base.parent.iterdir()) == [base]
+        assert base.read_bytes() == b"a" * 512
+        monkeypatch.setattr(os, "fsync", sync)
+        assert disk.stage().is_file()
+
+
+def test_unsupported_cache_advice_does_not_skip_comparison(base, run, monkeypatch):
+    def unsupported(*_):
+        raise OSError(errno.EOPNOTSUPP, "simulated cache advice support")
+
+    monkeypatch.setattr(os, "posix_fadvise", unsupported)
+    with LinuxDisk(base, TOOL) as disk:
+        assert disk.stage().is_file()
+    assert [call.args[0][1] for call in run.call_args_list] == ["create", "convert", "compare"]
+
+
+def test_replaced_directory_cannot_redirect_cleanup(tmp_path, run):
+    images = tmp_path / "images"
+    old = tmp_path / "old-images"
+    images.mkdir()
+    base = images / "base.raw"
+    base.write_bytes(b"a" * 512)
+
+    def replace(args, **kwargs):
+        if args[1] == "compare":
+            (target,) = images.glob(".pending-*.raw")
+            images.rename(old)
+            images.mkdir()
+            # Keep the original file identity visible at its original path.
+            os.link(old / base.name, base)
+            (images / target.name).write_bytes(b"replacement")
+
+    run.side_effect = replace
+    with LinuxDisk(base, TOOL) as disk, pytest.raises(OSError) as exc:
+        disk.stage()
+    assert exc.value.errno == errno.ESTALE
+    assert list(old.iterdir()) == [old / base.name]
+    assert next(images.glob(".pending-*.raw")).read_bytes() == b"replacement"

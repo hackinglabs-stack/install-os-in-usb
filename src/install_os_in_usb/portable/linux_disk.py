@@ -39,6 +39,24 @@ def _regular(path: Path) -> os.stat_result:
     return info
 
 
+def _has_candidate(directory: int, name: str, fd: int) -> bool:
+    try:
+        visible = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return os.path.samestat(visible, os.fstat(fd))
+
+
+def _advise_reread(fd: int) -> None:
+    """Ask the kernel to drop cached pages. The filesystem may disregard this."""
+    if hasattr(os, "posix_fadvise"):
+        try:
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        except OSError as exc:
+            if exc.errno not in (errno.ENOSYS, errno.EOPNOTSUPP, errno.EINVAL):
+                raise
+
+
 class LinuxDisk:
     """Keep the original image locked and read-only through verification.
 
@@ -126,29 +144,47 @@ class LinuxDisk:
     @contextmanager
     def _candidate(self) -> Iterator[tuple[Path, int]]:
         size = self._identity[2]
-        space = os.statvfs(self.base.parent)
-        if space.f_bavail * space.f_frsize < size:
-            raise OSError(errno.ENOSPC, "Insufficient room for a complete RAW")
-        fd, name = tempfile.mkstemp(dir=self.base.parent, prefix=".pending-", suffix=".raw")
-        path = Path(name)
-        try:
-            self._check_base()
-            if os.fstat(fd).st_dev != self._identity[0]:
-                raise OSError(errno.EXDEV, "Candidate is on another volume")
-            os.ftruncate(fd, size)
-            yield path, fd
-            if not os.path.samestat(os.fstat(fd), path.lstat()) or os.fstat(fd).st_size != size:
-                raise OSError(errno.ESTALE, "Staged image changed")
-        except BaseException:
-            # Never unlink a replacement at this path, even on a failed compare.
-            if path.exists() and os.path.samestat(os.fstat(fd), path.lstat()):
-                path.unlink()
-            raise
-        finally:
-            os.close(fd)
+        with ExitStack() as handles:
+            directory = os.open(self.base.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            handles.callback(os.close, directory)
+            directory_info = os.fstat(directory)
+            if directory_info.st_dev != self._identity[0]:
+                raise OSError(errno.EXDEV, "Candidate directory is on another volume")
+            space = os.fstatvfs(directory)
+            if space.f_bavail * space.f_frsize < size:
+                raise OSError(errno.ENOSPC, "Insufficient room for a complete RAW")
+            fd, temporary = tempfile.mkstemp(
+                dir=f"/proc/self/fd/{directory}", prefix=".pending-", suffix=".raw"
+            )
+            handles.callback(os.close, fd)
+            name = Path(temporary).name
+            path = self.base.parent / name
+            try:
+                self._check_base()
+                os.ftruncate(fd, size)
+                yield path, fd
+                completed = os.fstat(fd)
+                if completed.st_size != size:
+                    raise OSError(errno.ESTALE, "Staged image has changed size")
+                # The verified data is flushed by stage(). Sync the directory
+                # entry too before handing the name over to the caller.
+                os.fsync(directory)
+                self._check_base()
+                if (
+                    not os.path.samestat(directory_info, path.parent.lstat())
+                    or not _has_candidate(directory, name, fd)
+                    or _identity(os.fstat(fd)) != _identity(completed)
+                ):
+                    raise OSError(errno.ESTALE, "Staged image or its directory changed")
+            except BaseException:
+                # The pinned directory confines cleanup even if its old name
+                # now refers to a different directory.
+                if _has_candidate(directory, name, fd):
+                    os.unlink(name, dir_fd=directory)
+                raise
 
     def stage(self) -> Path:
-        """Create and compare a candidate, without overwriting the bootable image."""
+        """Return a flushed and compared candidate while leaving the base unchanged."""
         self._check_base()
         with self._candidate() as (path, fd):
             target = f"/proc/self/fd/{fd}"
@@ -156,6 +192,7 @@ class LinuxDisk:
                 "convert", "--image-opts", "-n", "-O", "raw", self._image, target, extra=(fd,)
             )
             os.fsync(fd)
+            _advise_reread(fd)
             written = _identity(os.fstat(fd))
             self._img(
                 "compare",
