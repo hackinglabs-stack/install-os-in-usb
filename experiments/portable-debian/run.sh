@@ -129,7 +129,18 @@ qemu() {  # qemu <log> <drive args...>: EXIT halted / timeout / error N
     case $rc in 0) echo "EXIT: halted" ;; 124) echo "EXIT: timeout" ;; *) echo "EXIT: error $rc" ;; esac
 }
 
-boot_native() { qemu "$1" -drive "file=$work/disk.img,format=raw,if=virtio"; }
+boot_native() {  # with decoy.img, if present, attached FIRST (as /dev/vda)
+    local extra=()
+    [ -f "$work/decoy.img" ] && extra=(-drive "file=$work/decoy.img,format=raw,if=virtio")
+    qemu "$1" "${extra[@]}" -drive "file=$work/disk.img,format=raw,if=virtio"
+}
+
+decoy() {  # decoy.img: a small ext4 disk with the SAME file system UUID as the root
+    mkdir -p "$work/decoy"
+    echo decoy > "$work/decoy/DECOY"
+    mkfs.ext4 -q -L decoy-root -U "$ROOT_UUID" -d "$work/decoy" "$work/decoy.img" 32M
+    rm -rf "$work/decoy"
+}
 
 boot_window() {  # QEMU opens the image FILE on the exFAT volume, as the launcher would
     loop=$(losetup -f --show -o $((VOL_START * 512)) --sizelimit 2G "$work/disk.img")
@@ -162,6 +173,7 @@ check() {  # check <case> <native|window> <action> <must contain>... -- <must no
     cp "$log" "${LOGS:-$work}/$name.log" 2>/dev/null || true
     local out
     out=$( (grep -a -o -E 'ROUTE: .*|BENCH: .*|install-os-in-usb: .*' "$log" | tr -d '\r' || true; echo "$status"; volume_state) )
+    want+=("VOLUME: clean")  # every case: the exFAT volume must need no repair
     local ok=1
     for text in "${want[@]}"; do grep -q -- "$text" <<<"$out" || ok=0; done
     for text in "${bad[@]}"; do grep -q -- "$text" <<<"$out" && ok=0; done
@@ -185,4 +197,13 @@ selector 's|install_os_in_usb.image=/images/system.vtoy|install_os_in_usb.image=
 check bad-image-path   native  write:X           "EXIT: halted" "refused image path" -- "BENCH:"
 selector ""
 check still-a-c        native  -                 "EXIT: halted" "BENCH: root /dev/loop0p2" "BENCH: files A C $" -- "files A C X"
+# Another disk with the root's UUID, attached before the drive: the root must
+# still be the partition of the loop device attached for the selected image.
+decoy
+check decoy-root       native  write:D           "EXIT: halted" "root /dev/loop0p2" "BENCH: root /dev/loop0p2" "BENCH: volume /dev/vdb2 exfat" "BENCH: files A C D $"
+rm -f "$work/decoy.img"
+# A root UUID that is not inside the image stops the boot.
+selector 's|root=UUID=$rootuuid|root=UUID=00000000-0000-0000-0000-000000000000 panic=10|'
+check wrong-root       native  write:X           "EXIT: halted" "not inside /images/system.vtoy" -- "BENCH:"
+selector ""
 exit $failed

@@ -9,4 +9,5 @@ esac
 . /usr/share/initramfs-tools/hook-functions
 manual_add_modules exfat loop
 copy_exec /usr/sbin/losetup /sbin
+copy_exec /usr/sbin/blkid /sbin
 copy_exec /usr/bin/tr /bin

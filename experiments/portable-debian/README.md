@@ -24,15 +24,18 @@ an exFAT volume (readable from Windows and Linux), start in both of these ways?
   script does nothing. This is what the launcher would do.
 
 The same `root=UUID` works both ways: the root file system is the same partition,
-seen as `/dev/loop0p2` natively and `/dev/vda2` in the window.
+seen as `/dev/loop0p2` natively and `/dev/vda2` in the window. Natively, the script
+does not let the UUID pick any disk: it hands the initramfs the partition **of the
+loop device it attached** whose UUID matches. Another disk with the same file
+system UUID can therefore not become the root.
 
 ## The cases
 
-`run.sh` builds the drive as an image file and boots it 8 times with OVMF. A bench
+`run.sh` builds the drive as an image file and boots it 10 times with OVMF. A bench
 agent in the guest (`guest/bench-agent`) reads its action from a small FAT disk
 labelled `BENCHCTL`. It writes marker files in `/root`, reports with `BENCH:`
 lines on the serial console and powers off. After each boot, `fsck.exfat -n`
-checks the volume.
+checks the volume. A case passes only if the volume needs no repair.
 
 | Case | Boot | Action | Expected |
 |---|---|---|---|
@@ -44,6 +47,8 @@ checks the volume.
 | `wrong-volume` | native, marker names a volume that is not there | write X | the initramfs stops (`volume 0000-0000 not found`); the agent never runs |
 | `bad-image-path` | native, image path with `..` | write X | the initramfs stops (`refused image path`); the agent never runs |
 | `still-a-c` | native, selector as shipped | none | files: A C (no X) |
+| `decoy-root` | native, another disk with the root's UUID attached first | write D | root `/dev/loop0p2` (not the decoy), volume `/dev/vdb2`, files: A C D |
+| `wrong-root` | native, `root=UUID` not inside the image | write X | the initramfs stops (`not inside /images/system.vtoy`) |
 
 `snapshot=on` is only a stand-in for **Discard** in this bench. It is **not** the
 session engine of #80 (encrypted QCOW2 overlay per session, Save/Discard,
@@ -51,25 +56,30 @@ integrity checks), and it does not satisfy the criteria agreed in #78.
 
 ## Results
 
-**8/8 PASS on 2026-12-29** (Ubuntu 24.04 container, no KVM, TCG; QEMU 8.2.2,
+**10/10 PASS on 2026-12-30** (Ubuntu 24.04 container, no KVM, TCG; QEMU 8.2.2,
 OVMF 2024.02, GRUB 2.12, exfat-fuse 1.4.0; guest: Debian 13 "trixie" minbase,
-kernel 6.12.117+deb13-amd64). One full run takes about 6 minutes. Most boots
+kernel 6.12.117+deb13-amd64). The first 8 cases had passed three times on
+2026-12-29. That was before the root was tied to the loop device and before the
+clean-volume rule. One full run takes about 7 minutes. Most boots
 reach power-off in about 25 seconds of guest time. Rebuilding the initrd under TCG
 takes about 2 minutes.
 
 What this shows, on image files in QEMU only:
 
 - The Debian kernel and initramfs find their root file system inside a file on
-  exFAT with a short initramfs-tools script of our own (about 60 lines). Native boots did not
-  need Ventoy or `vtoyboot`.
+  exFAT with a short initramfs-tools script of our own (about 75 lines). Native
+  boots did not need Ventoy or `vtoyboot`.
 - Writes made in a native boot are in the image file afterwards, and the window
   sees them (A). With a temporary overlay, writes made in the window do not reach
   the image (B).
 - `update-initramfs -u` inside the system keeps the script in the new initrd.
   The next native boot works with it. Installing a new kernel package runs the
   same step. That was **not** tested here: the guest has no network.
-- A marker that cannot be honoured stops the boot. Nothing starts from another
-  disk.
+- A marker that cannot be honoured stops the boot (wrong volume, bad image path,
+  root not inside the image). Nothing starts from another disk. With a decoy file
+  system that has the same UUID, the root still comes from the selected image.
+  This bench does not show whether the earlier version, without that tie, would
+  have picked the decoy.
 - The kernel marker is the one proposed in #78 for the launcher's
   "this PC runs from the same image" check (#102): a launcher started on a PC that
   booted natively from the drive finds `install_os_in_usb.volume=` in
@@ -88,7 +98,8 @@ What this shows, on image files in QEMU only:
 - **Two drives with the same exFAT serial** (for example a stick cloned with
   `dd`). The initramfs looks the volume up by serial in `/dev/disk/by-uuid`. GRUB
   picks the boot disk's own volume, but the initramfs could find the other one
-  first. A later version should also check the partition's GPT identity.
+  first. A later version should also check the partition's GPT identity. (The
+  root itself is tied to the loop device, see `decoy-root`.)
 - A kernel package upgrade, `systemd-boot`, other distributions, Windows as the
   installed system.
 - Performance: a loop device on exFAT through the kernel driver, on a USB stick.

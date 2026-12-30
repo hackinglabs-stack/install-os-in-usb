@@ -5,8 +5,10 @@
 # drive writes:
 #   install_os_in_usb.volume=<exFAT volume serial, XXXX-XXXX>
 #   install_os_in_usb.image=/images/<name>.vtoy
-# It mounts that exFAT volume and attaches the image with its partitions, so the
-# ordinary root=UUID=... of the installed system is found inside the file.
+# It mounts that exFAT volume, attaches the image with its partitions and hands
+# the initramfs the partition OF THAT LOOP DEVICE whose UUID is the root=UUID=...
+# of the command line. Another disk with the same file system UUID (a copy of
+# the image, a cloned stick) can then never become the root.
 # Without the marker (the same system started in a window, from the image as a
 # virtual disk) it does nothing. With a marker it cannot honour, it stops the
 # boot instead of starting from some other disk.
@@ -19,10 +21,12 @@ esac
 
 volume=""
 image=""
+root_uuid=""
 for arg in $(cat /proc/cmdline); do
     case "$arg" in
         install_os_in_usb.volume=*) volume=${arg#*=} ;;
         install_os_in_usb.image=*) image=${arg#*=} ;;
+        root=UUID=*) root_uuid=${arg#root=UUID=} ;;
     esac
 done
 [ -n "$volume" ] || exit 0
@@ -57,6 +61,18 @@ target=/run/install-os-in-usb/volume
 mkdir -p "$target"
 mount -t exfat "$device" "$target" || panic "install-os-in-usb: cannot mount volume $volume"
 [ -f "$target$image" ] || panic "install-os-in-usb: $image missing on volume $volume"
-losetup -P -f "$target$image" || panic "install-os-in-usb: cannot attach $image"
+[ -n "$root_uuid" ] || panic "install-os-in-usb: no root=UUID= on the command line"
+loopdev=$(losetup -P -f --show "$target$image") || panic "install-os-in-usb: cannot attach $image"
 wait_for_udev 10
-log_success_msg "install-os-in-usb: $image attached from volume $volume"
+found=""
+for part in "$loopdev"p*; do
+    [ -b "$part" ] || continue
+    if [ "$(blkid -s UUID -o value "$part")" = "$root_uuid" ]; then
+        [ -z "$found" ] || panic "install-os-in-usb: two partitions in $image have the root UUID"
+        found=$part
+    fi
+done
+[ -n "$found" ] || panic "install-os-in-usb: root $root_uuid not inside $image"
+# initramfs-tools reads /conf/param.conf after each local-top script.
+echo "ROOT=$found" >> /conf/param.conf
+log_success_msg "install-os-in-usb: $image attached from volume $volume, root $found"
