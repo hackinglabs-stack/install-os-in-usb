@@ -54,8 +54,6 @@ from install_os_in_usb.gui import desktop
 from install_os_in_usb.gui.desktop import DriveArt, dark_palette, label, theme
 from install_os_in_usb.gui.worker import InstallResult, InstallWorker
 
-_VISIBLE_SERIAL_DIGITS = 4
-
 
 def confirm_word() -> str:
     """The word the user types to let a drive be erased, in the interface language.
@@ -745,9 +743,7 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _serial_suffix(disk: disks.Disk) -> str:
-        if len(disk.serial) <= _VISIBLE_SERIAL_DIGITS:
-            return ""
-        return f"•••• {disk.serial[-_VISIBLE_SERIAL_DIGITS:]}"
+        return disks.masked_serial(disk.serial)
 
     def _show_space(self, path: str, size: int, mode: InstallMode, disk: disks.Disk | None) -> bool:
         """Never treat the size of a compressed file as its expanded size.
