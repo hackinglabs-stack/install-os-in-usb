@@ -111,6 +111,10 @@ sa di doverlo cercare.
   `diskseq` del kernel, che cambia ogni volta che un disco viene collegato: così
   viene rifiutata anche una chiavetta identica senza numero di serie collegata al
   suo posto (#89). Su Windows questo numero non è ancora nel controllo.
+- Il numero di serie identifica un singolo oggetto fisico: la finestra, i suoi
+  messaggi, il registro e il rapporto salvato ne mostrano solo gli ultimi quattro
+  caratteri (`disks.masked_serial()`), oppure «un numero di serie diverso» quando
+  così non si distinguerebbero due dischi.
 
 ## Gestione dei privilegi
 

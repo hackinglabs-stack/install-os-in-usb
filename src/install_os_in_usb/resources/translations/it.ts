@@ -703,6 +703,10 @@ Vuoi interrompere e uscire?</translation>
         <translation>numero di serie {actual} invece di {expected}</translation>
     </message>
     <message>
+        <source>a different serial number</source>
+        <translation>un numero di serie diverso</translation>
+    </message>
+    <message>
         <source>{actual} GB instead of {expected} GB</source>
         <translation>{actual} GB invece di {expected} GB</translation>
     </message>

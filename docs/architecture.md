@@ -110,6 +110,9 @@ in `EFI\<vendor>\`, where nothing but `fbx64.efi` knows to look.
   which is new each time a drive is plugged in, so an identical stick without a
   serial number plugged in instead is refused too (#89). Windows has no such number
   in the check yet.
+- Serial numbers identify one physical object, so the window, its messages, the log
+  and the saved report show only their last four characters (`disks.masked_serial()`),
+  or "a different serial number" when that would not tell two drives apart.
 
 ## Privilege handling
 

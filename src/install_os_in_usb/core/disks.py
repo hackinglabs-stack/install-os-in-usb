@@ -30,6 +30,9 @@ from install_os_in_usb.core import proc
 from install_os_in_usb.core.i18n import format_decimal, translate
 
 GB = 1_000_000_000
+# A drive's serial number identifies one physical object: messages, the log
+# and saved reports only ever show its last characters.
+VISIBLE_SERIAL_CHARS = 4
 
 # Mount points that make a disk part of the running system.  The live-media
 # entries are where Debian (live-boot), Ubuntu (casper), Fedora (dracut) and
@@ -376,6 +379,18 @@ def check_not_source(iso_path: str, disk: Disk, holders: Iterable[str] | None = 
         )
 
 
+def masked_serial(serial: str) -> str:
+    """The last :data:`VISIBLE_SERIAL_CHARS` characters of a serial number.
+
+    Empty when the serial is unknown or so short that its tail would be the
+    whole number.
+    """
+    serial = serial.strip()
+    if len(serial) <= VISIBLE_SERIAL_CHARS:
+        return ""
+    return f"•••• {serial[-VISIBLE_SERIAL_CHARS:]}"
+
+
 def identity_mismatch(expected: DiskIdentity, actual: DiskIdentity) -> str:
     """Describe how two readings of a drive differ; empty when they agree.
 
@@ -383,11 +398,16 @@ def identity_mismatch(expected: DiskIdentity, actual: DiskIdentity) -> str:
     """
     differences: list[str] = []
     if expected.serial and actual.serial and expected.serial != actual.serial:
-        differences.append(
-            translate("disks", "serial number {actual} instead of {expected}").format(
-                actual=actual.serial, expected=expected.serial
+        # The message reaches the log and saved reports: never the full number.
+        shown, wanted = masked_serial(actual.serial), masked_serial(expected.serial)
+        if shown and wanted and shown != wanted:
+            differences.append(
+                translate("disks", "serial number {actual} instead of {expected}").format(
+                    actual=shown, expected=wanted
+                )
             )
-        )
+        else:
+            differences.append(translate("disks", "a different serial number"))
     if expected.size_bytes and actual.size_bytes and expected.size_bytes != actual.size_bytes:
         differences.append(
             translate("disks", "{actual} GB instead of {expected} GB").format(

@@ -333,12 +333,50 @@ def test_identity_mismatch_ignores_unknown_values():
 
 
 def test_identity_mismatch_names_what_changed():
-    expected = disks.DiskIdentity(model="Stick", size_bytes=8 * disks.GB, serial="A")
-    actual = disks.DiskIdentity(model="Other", size_bytes=64 * disks.GB, serial="B")
+    expected = disks.DiskIdentity(model="Stick", size_bytes=8 * disks.GB, serial="AA0001111")
+    actual = disks.DiskIdentity(model="Other", size_bytes=64 * disks.GB, serial="BB0002222")
     text = disks.identity_mismatch(expected, actual)
-    assert "serie B" in text
+    assert "serie •••• 2222 invece di •••• 1111" in text
     assert "64 GB invece di 8 GB" in text
     assert "Other" in text
+
+
+def test_masked_serial_shows_only_the_last_characters():
+    assert disks.masked_serial("4C530001230913112345") == "•••• 2345"
+    assert disks.masked_serial("  4C5300012345  ") == "•••• 2345"
+    # Unknown, or so short that the tail would be the whole number.
+    assert disks.masked_serial("") == ""
+    assert disks.masked_serial("1234") == ""
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("A", "B"),  # too short to show any part
+        ("AAAA00009999", "BBBB11119999"),  # same tail: two equal masks would confuse
+        ("AAAA00001111", "123"),
+    ],
+)
+def test_a_serial_mismatch_never_writes_out_a_full_number(before, after):
+    i18n.install("en")
+    expected = disks.DiskIdentity(model="Stick", size_bytes=8, serial=before)
+    actual = disks.DiskIdentity(model="Stick", size_bytes=8, serial=after)
+    text = disks.identity_mismatch(expected, actual)
+    assert text == "a different serial number"
+    for serial in (before, after):
+        assert serial not in text
+
+
+def test_a_refused_drive_keeps_its_full_serial_out_of_the_message():
+    picked = disks.DiskIdentity(model="Stick", size_bytes=8 * disks.GB, serial="4C5300012345")
+    swapped = make_disk(8 * disks.GB, serial="4C5300067890", model="Stick")
+    with pytest.raises(disks.BackendError) as raised:
+        disks.ensure_unchanged("/dev/sdz", picked, [swapped])
+    message = str(raised.value)
+    assert "4C5300012345" not in message
+    assert "4C5300067890" not in message
+    assert "•••• 7890" in message
+    assert "•••• 2345" in message
 
 
 def test_ensure_unchanged_accepts_the_same_drive():
@@ -460,8 +498,8 @@ def test_disks_holding_by_findmnt_ignores_network_and_virtual_filesystems(monkey
 # ----------------------------------------------------------------------
 def _refusals() -> list[str]:
     small = make_disk(int(15.9 * disks.GB))
-    picked = disks.DiskIdentity(model="Stick", size_bytes=8 * disks.GB, serial="A")
-    swapped = make_disk(64 * disks.GB, serial="B", model="Backup")
+    picked = disks.DiskIdentity(model="Stick", size_bytes=8 * disks.GB, serial="AA0001111")
+    swapped = make_disk(64 * disks.GB, serial="BB0002222", model="Backup")
     texts = []
     for check in (
         lambda: disks.check_capacity(16 * disks.GB, small, disks.InstallMode.VM),
@@ -482,7 +520,8 @@ def test_the_refusals_in_italian_word_for_word():
         "Copia la ISO su un altro disco e riprova.",
         "Il disco /dev/sdz non è più collegato, o non è più tra i dischi USB che si "
         "possono cancellare. Ricollegalo, premi «Aggiorna» e riprova.",
-        "/dev/sdz non è più il disco che hai scelto (numero di serie B invece di A, "
+        "/dev/sdz non è più il disco che hai scelto "
+        "(numero di serie •••• 2222 invece di •••• 1111, "
         "64 GB invece di 8 GB, modello «Backup» invece di «Stick»). "
         "Premi «Aggiorna», ricontrolla il disco e riprova.",
     ]
@@ -495,7 +534,7 @@ def test_the_refusals_in_english():
     assert "Copy the ISO to another drive" in texts[1]
     assert "is no longer connected" in texts[2]
     assert texts[3] == (
-        "/dev/sdz is no longer the drive you chose (serial number B instead of A, "
+        "/dev/sdz is no longer the drive you chose (serial number •••• 2222 instead of •••• 1111, "
         '64 GB instead of 8 GB, model "Backup" instead of "Stick"). '
         'Press "Refresh", check the drive again and try again.'
     )
