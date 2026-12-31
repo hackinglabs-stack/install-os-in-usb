@@ -20,7 +20,7 @@ import pytest
 from install_os_in_usb.core import fatimage
 from install_os_in_usb.portable.linux_disk import LinuxDisk
 from install_os_in_usb.portable.qmp import QmpClient
-from install_os_in_usb.portable.session import Session, State
+from install_os_in_usb.portable.session import Interruption, Session, State
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux" or os.getenv("INSTALL_OS_IN_USB_QEMU_TEST") != "1",
@@ -179,7 +179,8 @@ def test_qemu_acknowledges_powerdown_but_host_exit_cannot_save() -> None:
         pytest.skip("Missing qemu-system-x86_64")
     host, peer = socket.socketpair()
     with host, peer:
-        client = QmpClient(host, Session(Mock()))
+        session = Session(Mock())
+        client = QmpClient(host, session)
         with subprocess.Popen(
             [
                 "qemu-system-x86_64",
@@ -208,3 +209,4 @@ def test_qemu_acknowledges_powerdown_but_host_exit_cannot_save() -> None:
                 process.kill()
                 code = process.wait()
         assert client.finish(code) is State.INTERRUPTED
+        assert session.interruption is Interruption.PROCESS_EXIT_ERROR

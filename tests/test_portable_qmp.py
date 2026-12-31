@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from install_os_in_usb.portable.qmp import QmpClient, QmpCommandError, QmpError
-from install_os_in_usb.portable.session import Session, State
+from install_os_in_usb.portable.session import Interruption, Session, State
 
 GREETING = {"QMP": {"version": {}, "capabilities": []}}
 CAPABILITIES_OK = {"return": {}, "id": 1}
@@ -81,12 +81,13 @@ def test_async_events_are_ordered_before_the_reply_and_exit(monitor):
 
 
 def test_buffered_events_are_drained_and_storage_errors_disable_save(monitor):
-    qmp, peer, _ = monitor
+    qmp, peer, session = monitor
     peer.feed(GREETING, CAPABILITIES_OK, SHUTDOWN_EVENT, {"event": "BLOCK_IO_ERROR"})
     qmp.negotiate()
     peer.eof = True
     assert qmp.finish(0) is State.INTERRUPTED
     assert qmp.monitor_error is None
+    assert session.interruption is Interruption.STORAGE_IO_ERROR
 
 
 def test_rejected_shutdown_allows_guest_to_shut_down_manually(monitor):
@@ -123,13 +124,14 @@ def test_timed_out_reply_does_not_consume_a_partial_event(monitor):
 
 @pytest.mark.parametrize("extra", [b'{"event":', b"bad-json\n", b"[]\n", b'{"event": null}\n'])
 def test_invalid_or_truncated_monitor_input_blocks_save(monitor, extra):
-    qmp, peer, _ = monitor
+    qmp, peer, session = monitor
     peer.feed(GREETING, CAPABILITIES_OK, SHUTDOWN_EVENT)
     qmp.negotiate()
     peer.received.extend(extra)
     peer.eof = True
     assert qmp.finish(0) is State.INTERRUPTED
     assert qmp.monitor_error
+    assert session.interruption is Interruption.MONITOR_UNAVAILABLE
 
 
 def test_deadline_when_monitor_never_closes_blocks_save(monitor):

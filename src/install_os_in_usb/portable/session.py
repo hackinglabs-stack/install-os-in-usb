@@ -21,6 +21,18 @@ class State(StrEnum):
     DISCARDED = "discarded"
 
 
+class Interruption(StrEnum):
+    """Stable reasons the caller can present without parsing QEMU logs."""
+
+    STORAGE_FULL = "storage-full"
+    STORAGE_IO_ERROR = "storage-io-error"
+    IMAGE_CORRUPTED = "image-corrupted"
+    GUEST_PANICKED = "guest-panicked"
+    MONITOR_UNAVAILABLE = "monitor-unavailable"
+    UNCLEAN_SHUTDOWN = "unclean-shutdown"
+    PROCESS_EXIT_ERROR = "process-exit-error"
+
+
 class SessionDisk(Protocol):
     """Storage kept open until the user chooses or the worker exits."""
 
@@ -40,11 +52,20 @@ class Session:
         self._disk = disk
         self._state = State.RUNNING
         self._guest_shutdown = False
-        self._failed = False
+        self._interruption: Interruption | None = None
 
     @property
     def state(self) -> State:
         return self._state
+
+    @property
+    def interruption(self) -> Interruption | None:
+        """The first unsafe condition, present even before QEMU exits."""
+        return self._interruption
+
+    def _interrupt(self, reason: Interruption) -> None:
+        if self._interruption is None:
+            self._interruption = reason
 
     def _require(self, *allowed: State) -> None:
         if self.state not in allowed:
@@ -63,21 +84,32 @@ class Session:
                 and data.get("guest") is True
                 and data.get("reason") == "guest-shutdown"
             )
-            if not self._guest_shutdown:
-                self._failed = True
-        elif name in ("GUEST_PANICKED", "BLOCK_IO_ERROR", "BLOCK_IMAGE_CORRUPTED"):
-            self._failed = True
+            if isinstance(data, dict) and data.get("reason") == "guest-panic":
+                self._interrupt(Interruption.GUEST_PANICKED)
+            elif not self._guest_shutdown:
+                self._interrupt(Interruption.UNCLEAN_SHUTDOWN)
+        elif name == "BLOCK_IO_ERROR":
+            data = message.get("data")
+            full = isinstance(data, dict) and data.get("nospace") is True
+            self._interrupt(Interruption.STORAGE_FULL if full else Interruption.STORAGE_IO_ERROR)
+        elif name == "BLOCK_IMAGE_CORRUPTED":
+            self._interrupt(Interruption.IMAGE_CORRUPTED)
+        elif name == "GUEST_PANICKED":
+            self._interrupt(Interruption.GUEST_PANICKED)
 
     def monitor_failed(self) -> None:
         """Keep saving disabled if shutdown or storage events may have been lost."""
         self._require(State.RUNNING)
-        self._failed = True
+        self._interrupt(Interruption.MONITOR_UNAVAILABLE)
 
     def exited(self, returncode: int) -> State:
         """Call only after reaping the process and releasing its file handles."""
         self._require(State.RUNNING)
-        clean = returncode == 0 and self._guest_shutdown and not self._failed
-        self._state = State.DECIDING if clean else State.INTERRUPTED
+        if returncode != 0:
+            self._interrupt(Interruption.PROCESS_EXIT_ERROR)
+        elif not self._guest_shutdown:
+            self._interrupt(Interruption.UNCLEAN_SHUTDOWN)
+        self._state = State.DECIDING if self._interruption is None else State.INTERRUPTED
         return self.state
 
     def stage_save(self) -> Path:
