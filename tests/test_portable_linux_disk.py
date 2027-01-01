@@ -134,7 +134,7 @@ def test_never_unlink_a_file_substituted_during_compare(base, run):
     assert next(base.parent.glob(".pending-*.raw")).read_bytes() == b"other"
 
 
-def test_stage_flushes_data_then_verifies_then_syncs_directory(base, run, monkeypatch):
+def test_staging_phases_follow_disk_operations(base, run, monkeypatch):
     operations = []
     sync = os.fsync
 
@@ -151,8 +151,19 @@ def test_stage_flushes_data_then_verifies_then_syncs_directory(base, run, monkey
     monkeypatch.setattr(os, "posix_fadvise", advise)
     run.side_effect = lambda args, **kwargs: operations.append(args[1])
     with LinuxDisk(base, TOOL) as disk:
-        assert disk.stage().is_file()
-    assert operations == ["create", "convert", "sync-data", "advise", "compare", "sync-directory"]
+        assert disk.stage(progress=operations.append).is_file()
+    assert operations == [
+        "create",
+        "preparing",
+        "copying",
+        "convert",
+        "sync-data",
+        "advise",
+        "verifying",
+        "compare",
+        "syncing",
+        "sync-directory",
+    ]
 
 
 def test_directory_sync_error_refuses_staging_and_keeps_base(base, run, monkeypatch):

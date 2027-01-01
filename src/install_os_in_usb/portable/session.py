@@ -7,6 +7,7 @@ close, a reset or exit status zero alone as permission to publish a disk.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
@@ -33,10 +34,22 @@ class Interruption(StrEnum):
     PROCESS_EXIT_ERROR = "process-exit-error"
 
 
+class StagePhase(StrEnum):
+    """Operations reported immediately before each part of staging."""
+
+    PREPARING = "preparing"
+    COPYING = "copying"
+    VERIFYING = "verifying"
+    SYNCING = "syncing"
+
+
+StageProgress = Callable[[StagePhase], None]
+
+
 class SessionDisk(Protocol):
     """Storage kept open until the user chooses or the worker exits."""
 
-    def stage(self) -> Path:
+    def stage(self, *, progress: StageProgress | None = None) -> Path:
         """Return a verified, separate RAW. Leave the active base unchanged."""
         ...
 
@@ -112,12 +125,14 @@ class Session:
         self._state = State.DECIDING if self._interruption is None else State.INTERRUPTED
         return self.state
 
-    def stage_save(self) -> Path:
-        """Prepare a candidate. The native boot selector still owns activation."""
+    def stage_save(self, *, progress: StageProgress | None = None) -> Path:
+        """Prepare a candidate and report phases synchronously on the worker."""
         self._require(State.DECIDING)
         self._state = State.SAVING
         try:
-            candidate = self._disk.stage()
+            candidate = (
+                self._disk.stage() if progress is None else self._disk.stage(progress=progress)
+            )
         finally:
             # Even a failed comparison must allow retry or explicit discard.
             self._state = State.DECIDING

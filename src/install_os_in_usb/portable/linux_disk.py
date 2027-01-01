@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import IO
 
 from install_os_in_usb.core.proc import no_window_flags
+from install_os_in_usb.portable.session import StagePhase, StageProgress
 
 _SECTOR = 512
 
@@ -142,7 +143,7 @@ class LinuxDisk:
         )
 
     @contextmanager
-    def _candidate(self) -> Iterator[tuple[Path, int]]:
+    def _candidate(self, progress: StageProgress | None) -> Iterator[tuple[Path, int]]:
         size = self._identity[2]
         with ExitStack() as handles:
             directory = os.open(self.base.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -168,6 +169,8 @@ class LinuxDisk:
                     raise OSError(errno.ESTALE, "Staged image has changed size")
                 # The verified data is flushed by stage(). Sync the directory
                 # entry too before handing the name over to the caller.
+                if progress is not None:
+                    progress(StagePhase.SYNCING)
                 os.fsync(directory)
                 self._check_base()
                 if (
@@ -183,17 +186,23 @@ class LinuxDisk:
                     os.unlink(name, dir_fd=directory)
                 raise
 
-    def stage(self) -> Path:
+    def stage(self, *, progress: StageProgress | None = None) -> Path:
         """Return a flushed and compared candidate while leaving the base unchanged."""
+        if progress is not None:
+            progress(StagePhase.PREPARING)
         self._check_base()
-        with self._candidate() as (path, fd):
+        with self._candidate(progress) as (path, fd):
             target = f"/proc/self/fd/{fd}"
+            if progress is not None:
+                progress(StagePhase.COPYING)
             self._img(
                 "convert", "--image-opts", "-n", "-O", "raw", self._image, target, extra=(fd,)
             )
             os.fsync(fd)
             _advise_reread(fd)
             written = _identity(os.fstat(fd))
+            if progress is not None:
+                progress(StagePhase.VERIFYING)
             self._img(
                 "compare",
                 "--image-opts",
