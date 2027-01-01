@@ -16,3 +16,7 @@ QT_QPA_PLATFORM=offscreen python experiments/launcher-prototype/screenshots.py o
 The states have the same values as `portable.session.State` in #80:
 `running`, `deciding`, `interrupted`, `saving`, `staged` (a new image was
 prepared and verified, not active) and `discarded`.
+
+While a copy is prepared, the window also shows the step the engine reports
+(`preparing`, `copying`, `verifying`, `syncing`, the values of
+`portable.session.StagePhase` in #80). The screenshots include one sample step.
