@@ -68,23 +68,28 @@ def main() -> int:
     i18n.install(args.language)
     args.out.mkdir(parents=True, exist_ok=True)
     samples = [
-        (EngineState.RUNNING, 40 * GB, ""),
-        (EngineState.DECIDING, 40 * GB, ""),
-        (EngineState.DECIDING, 10 * GB, ""),
-        (EngineState.INTERRUPTED, 40 * GB, ""),
-        (EngineState.SAVING, 40 * GB, ""),
-        (EngineState.STAGED, 40 * GB, ""),
-        (EngineState.DISCARDED, 40 * GB, ""),
+        (EngineState.RUNNING, 40 * GB, "", ""),
+        (EngineState.DECIDING, 40 * GB, "", ""),
+        (EngineState.DECIDING, 10 * GB, "", ""),
+        (EngineState.INTERRUPTED, 40 * GB, "", ""),
+        (EngineState.SAVING, 40 * GB, "", ""),
+        (EngineState.SAVING, 40 * GB, "", "copying"),
+        (EngineState.STAGED, 40 * GB, "", ""),
+        (EngineState.DISCARDED, 40 * GB, "", ""),
     ]
-    for index, (state, free, error) in enumerate(samples, 1):
+    for index, (state, free, error, phase) in enumerate(samples, 1):
         window = LauncherWindow(SimulatedEngine(free))
         window.resize(args.width, 10)
         window.show_state(state, error)
+        if phase:
+            # A sample step, as portable.session.StagePhase would report it.
+            window.report_phase(phase)
+            app.processEvents()
         height = window.centralWidget().widget().sizeHint().height() + 4
         window.resize(args.width, height)
         window.show()
         app.processEvents()
-        suffix = "-nospace" if free < 24 * GB else ""
+        suffix = ("-nospace" if free < 24 * GB else "") + (f"-{phase}" if phase else "")
         name = f"{args.language}-{index}-{state.value}{suffix}.png"
         window.grab().save(str(args.out / name))
         window.state = EngineState.DISCARDED

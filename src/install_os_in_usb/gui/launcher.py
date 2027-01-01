@@ -10,13 +10,17 @@ which the window announces with a banner.
 The states mirror ``portable.session.State`` of draft #80 by value, so the
 two can be joined without renaming anything once that draft is merged.
 ``STAGED`` means a new image was prepared and verified, never that it is
-saved or active.
+saved or active. While a copy is prepared, the engine may also report the
+step it is about to start; :class:`SavePhase` mirrors
+``portable.session.StagePhase`` of draft #80 by value in the same way.
 
 Rules the tests hold the window to:
 
 * closing the window never decides for the user while a choice is pending;
 * Discard asks for confirmation, and Enter never saves or discards;
 * Save is offered only after a regular shutdown and with enough room;
+* a step is shown only while a copy is being prepared, never a percentage
+  the engine did not measure;
 * errors and limits are shown in the window, never only in a log.
 
 Every text goes through :func:`translate` with the context
@@ -65,6 +69,15 @@ class EngineState(StrEnum):
     DISCARDED = "discarded"
 
 
+class SavePhase(StrEnum):
+    """Steps of preparing a copy. Same values as ``portable.session.StagePhase``."""
+
+    PREPARING = "preparing"
+    COPYING = "copying"
+    VERIFYING = "verifying"
+    SYNCING = "syncing"
+
+
 # States in which closing the window would leave a choice unmade.
 PENDING = frozenset(
     {EngineState.RUNNING, EngineState.DECIDING, EngineState.INTERRUPTED, EngineState.SAVING}
@@ -88,7 +101,8 @@ class LauncherEngine(Protocol):
     """Calls the window makes. The engine answers through ``LauncherWindow.report``.
 
     ``save`` and ``discard`` may return before the work is done; the engine
-    reports the new state when it has one, from any thread.
+    reports the new state when it has one, from any thread. While saving, it
+    may also report each step through ``LauncherWindow.report_phase``.
     """
 
     simulated: bool
@@ -119,11 +133,14 @@ class LauncherWindow(QMainWindow):
 
     # Thread-safe entry point for the engine: state value, then an error or "".
     reported = Signal(str, str)
+    # Thread-safe entry point for the step of a save in progress.
+    phase_reported = Signal(str)
 
     def __init__(self, engine: LauncherEngine) -> None:
         super().__init__()
         self.engine = engine
         self.state = EngineState.RUNNING
+        self.phase: SavePhase | None = None
         self._cleaned = False
         # Replaced in tests; returns True only when the user confirms Discard.
         self.confirm_discard: Callable[[], bool] = self._ask_discard
@@ -135,6 +152,7 @@ class LauncherWindow(QMainWindow):
         self._build()
         self.setStyleSheet(theme(dark_palette(self.palette())))
         self.reported.connect(self._on_reported, Qt.ConnectionType.QueuedConnection)
+        self.phase_reported.connect(self._on_phase, Qt.ConnectionType.QueuedConnection)
         self.show_state(EngineState.RUNNING)
         self.resize(640, 620)
 
@@ -183,7 +201,8 @@ class LauncherWindow(QMainWindow):
         self.progress.setTextVisible(False)
         self.progress.setFixedHeight(8)
         self.progress.setAccessibleName(translate("LauncherWindow", "Preparing a verified copy"))
-        for widget in (self.title, self.text, self.notice, self.progress):
+        self.step = label("", "detail")
+        for widget in (self.title, self.text, self.notice, self.progress, self.step):
             body.addWidget(widget)
         body.addWidget(self._rule())
         self.speed = label("", "muted")
@@ -264,8 +283,35 @@ class LauncherWindow(QMainWindow):
     def _on_reported(self, state: str, error: str) -> None:
         self.show_state(EngineState(state), error)
 
+    def report_phase(self, phase: str) -> None:
+        """Called by the engine, from any thread, before each step of a save."""
+        self.phase_reported.emit(str(phase))
+
+    def _on_phase(self, value: str) -> None:
+        # A step that arrives after the save has ended, or one this window
+        # does not know, changes nothing: the state alone stays truthful.
+        if self.state is not EngineState.SAVING:
+            return
+        try:
+            phase = SavePhase(value)
+        except ValueError:
+            return
+        self.phase = phase
+        phases = list(SavePhase)
+        text = translate("LauncherWindow", "Step {number} of {total}: {step}").format(
+            number=phases.index(phase) + 1, total=len(phases), step=self._phase_text(phase)
+        )
+        self.step.setText(text)
+        self.step.show()
+        self.progress.setAccessibleDescription(text)
+
     def show_state(self, state: EngineState, error: str = "") -> None:
         """Show one state. ``error`` is shown in the window, never only logged."""
+        if state is not EngineState.SAVING or self.state is not EngineState.SAVING:
+            # A new save starts without the last one's step.
+            self.phase = None
+            self.step.clear()
+            self.progress.setAccessibleDescription("")
         self.state = state
         volume = self.engine.volume()
         deciding = state is EngineState.DECIDING
@@ -289,6 +335,7 @@ class LauncherWindow(QMainWindow):
         self.notice.setText("\n".join(problems))
         self.notice.setVisible(bool(problems))
         self.progress.setVisible(state is EngineState.SAVING)
+        self.step.setVisible(state is EngineState.SAVING and self.phase is not None)
         accel = self.engine.acceleration()
         self.speed.setText(
             translate("LauncherWindow", "Hardware acceleration: {name}").format(name=accel)
@@ -330,6 +377,23 @@ class LauncherWindow(QMainWindow):
             EngineState.STAGED: translate("LauncherWindow", "New copy prepared and verified"),
             EngineState.DISCARDED: translate("LauncherWindow", "Changes discarded"),
         }[state]
+
+    @staticmethod
+    def _phase_text(phase: SavePhase) -> str:
+        return {
+            SavePhase.PREPARING: translate(
+                "LauncherWindow", "checking the system and the room on the USB drive"
+            ),
+            SavePhase.COPYING: translate(
+                "LauncherWindow", "writing the new copy with the session's changes"
+            ),
+            SavePhase.VERIFYING: translate(
+                "LauncherWindow", "comparing the new copy with the session"
+            ),
+            SavePhase.SYNCING: translate(
+                "LauncherWindow", "making sure the new copy is stored on the USB drive"
+            ),
+        }[phase]
 
     @staticmethod
     def _text(state: EngineState) -> str:

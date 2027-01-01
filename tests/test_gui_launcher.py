@@ -6,6 +6,8 @@ and never starts, saves or deletes anything.
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QCloseEvent, QKeyEvent
@@ -13,7 +15,7 @@ from PySide6.QtWidgets import QApplication
 
 from install_os_in_usb.core import i18n
 from install_os_in_usb.gui import launcher
-from install_os_in_usb.gui.launcher import EngineState, LauncherWindow, VolumeInfo
+from install_os_in_usb.gui.launcher import EngineState, LauncherWindow, SavePhase, VolumeInfo
 
 GB = 1000**3
 
@@ -189,6 +191,97 @@ def test_save_shows_progress_until_the_engine_reports(window, qapp):
     win.report("staged")
     qapp.processEvents()
     assert win.state is EngineState.STAGED
+
+
+def test_save_steps_match_the_session_engine_values():
+    """Same values as portable.session.StagePhase in draft #80 (178afc9)."""
+    assert [p.value for p in SavePhase] == ["preparing", "copying", "verifying", "syncing"]
+
+
+def start_saving(win, qapp) -> None:
+    win.show_state(EngineState.DECIDING)
+    win.save_btn.click()
+    qapp.processEvents()
+    assert win.state is EngineState.SAVING
+
+
+def test_each_reported_step_is_shown_without_a_made_up_percentage(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    assert not visible(win.step)
+    for number, phase in enumerate(SavePhase, 1):
+        win.report_phase(phase.value)
+        qapp.processEvents()
+        assert win.phase is phase
+        assert visible(win.step) and f" {number} " in win.step.text()
+        assert win.progress.accessibleDescription() == win.step.text()
+        # The engine reports steps, not amounts: the bar stays indeterminate.
+        assert win.progress.maximum() == 0
+    assert "4" in win.step.text()
+
+
+def test_a_step_reported_from_a_worker_thread_reaches_the_window(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    worker = threading.Thread(target=win.report_phase, args=("copying",))
+    worker.start()
+    worker.join()
+    qapp.processEvents()
+    assert win.phase is SavePhase.COPYING and visible(win.step)
+
+
+@pytest.mark.parametrize("state", [EngineState.DECIDING, EngineState.STAGED])
+def test_a_late_step_after_the_save_changes_nothing(window, qapp, state):
+    win, _ = window
+    start_saving(win, qapp)
+    win.report_phase("verifying")
+    win.report("staged" if state is EngineState.STAGED else "deciding", "")
+    win.report_phase("syncing")
+    qapp.processEvents()
+    assert win.state is state
+    assert win.phase is None and not visible(win.step) and not win.step.text()
+    assert not win.progress.accessibleDescription()
+
+
+def test_an_unknown_step_is_ignored(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    win.report_phase("copying")
+    win.report_phase("defragmenting")
+    qapp.processEvents()
+    assert win.phase is SavePhase.COPYING
+
+
+def test_a_new_save_starts_without_the_last_step(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    win.report_phase("syncing")
+    win.report("deciding", "The copy did not match the session.")
+    qapp.processEvents()
+    start_saving(win, qapp)
+    assert win.phase is None and not visible(win.step)
+    # The engine confirming the state it is already in keeps the step.
+    win.report_phase("copying")
+    win.report("saving")
+    qapp.processEvents()
+    assert win.phase is SavePhase.COPYING and visible(win.step)
+
+
+def test_steps_read_in_both_languages(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    win.report_phase("copying")
+    qapp.processEvents()
+    assert win.step.text().startswith("Passo 2 di 4")
+    i18n.install("en")
+    try:
+        for phase in SavePhase:
+            win.report_phase(phase.value)
+            qapp.processEvents()
+            assert win.step.text().startswith("Step ")
+            assert win.step.text().split(": ", 1)[1]
+    finally:
+        i18n.install(i18n.DEFAULT_LANGUAGE)
 
 
 def test_staged_is_never_called_saved_or_active(window):

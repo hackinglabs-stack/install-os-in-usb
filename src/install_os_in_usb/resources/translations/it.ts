@@ -63,6 +63,10 @@
         <translation>Chiudi</translation>
     </message>
     <message>
+        <source>Step {number} of {total}: {step}</source>
+        <translation>Passo {number} di {total}: {step}</translation>
+    </message>
+    <message>
         <source>Not enough space on {volume}: {needed} GB needed, {free} GB free. Free some space on the drive and try again, or discard the changes.</source>
         <translation>Spazio insufficiente su {volume}: servono {needed} GB, liberi {free} GB. Libera spazio sul disco e riprova, oppure scarta le modifiche.</translation>
     </message>
@@ -105,6 +109,22 @@
     <message>
         <source>Changes discarded</source>
         <translation>Modifiche scartate</translation>
+    </message>
+    <message>
+        <source>checking the system and the room on the USB drive</source>
+        <translation>controllo del sistema e dello spazio sull&apos;unità USB</translation>
+    </message>
+    <message>
+        <source>writing the new copy with the session&apos;s changes</source>
+        <translation>scrittura della nuova copia con le modifiche della sessione</translation>
+    </message>
+    <message>
+        <source>comparing the new copy with the session</source>
+        <translation>confronto della nuova copia con la sessione</translation>
+    </message>
+    <message>
+        <source>making sure the new copy is stored on the USB drive</source>
+        <translation>registrazione definitiva della nuova copia sull&apos;unità USB</translation>
     </message>
     <message>
         <source>Use it in its own window. When you are done, shut it down from inside the system or with the button below, then choose whether to keep the changes. Closing this window does not end the session.</source>
