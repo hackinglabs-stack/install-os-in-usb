@@ -21,6 +21,9 @@ Rules the tests hold the window to:
 * Save is offered only after a regular shutdown and with enough room;
 * a step is shown only while a copy is being prepared, never a percentage
   the engine did not measure;
+* "Stop preparing" only asks the engine to stop before its next step: the
+  window says a stop was requested until the engine reports the outcome, and
+  it offers no stop once the last step has started;
 * errors and limits are shown in the window, never only in a log.
 
 Every text goes through :func:`translate` with the context
@@ -103,6 +106,12 @@ class LauncherEngine(Protocol):
     ``save`` and ``discard`` may return before the work is done; the engine
     reports the new state when it has one, from any thread. While saving, it
     may also report each step through ``LauncherWindow.report_phase``.
+
+    ``cancel_save`` only records a request, from the GUI thread. Before each
+    step, the engine checks it first and reports the step only if it goes on
+    (with draft #80: raise ``StageCancelled`` from the progress callback). A
+    stopped save reports ``deciding``, with any cleanup error as the error; a
+    save that finishes first reports ``staged`` as usual.
     """
 
     simulated: bool
@@ -118,6 +127,10 @@ class LauncherEngine(Protocol):
     def save(self) -> None: ...
 
     def discard(self) -> None: ...
+
+    def cancel_save(self) -> None:
+        """Ask to stop preparing the copy before its next step. Never blocks."""
+        ...
 
     def remove_host_temporaries(self) -> int:
         """Remove the app's own session folder on this PC; return what was left behind."""
@@ -141,6 +154,8 @@ class LauncherWindow(QMainWindow):
         self.engine = engine
         self.state = EngineState.RUNNING
         self.phase: SavePhase | None = None
+        # True from "Stop preparing" until the engine reports the save's outcome.
+        self.stop_requested = False
         self._cleaned = False
         # Replaced in tests; returns True only when the user confirms Discard.
         self.confirm_discard: Callable[[], bool] = self._ask_discard
@@ -202,7 +217,15 @@ class LauncherWindow(QMainWindow):
         self.progress.setFixedHeight(8)
         self.progress.setAccessibleName(translate("LauncherWindow", "Preparing a verified copy"))
         self.step = label("", "detail")
-        for widget in (self.title, self.text, self.notice, self.progress, self.step):
+        self.stop_note = label("", "detail")
+        for widget in (
+            self.title,
+            self.text,
+            self.notice,
+            self.progress,
+            self.step,
+            self.stop_note,
+        ):
             body.addWidget(widget)
         body.addWidget(self._rule())
         self.speed = label("", "muted")
@@ -259,6 +282,8 @@ class LauncherWindow(QMainWindow):
         row.setSpacing(10)
         self.shutdown_btn = self._button(translate("LauncherWindow", "Shut down the system"))
         self.shutdown_btn.clicked.connect(self._shutdown)
+        self.stop_btn = self._button(translate("LauncherWindow", "Stop preparing"))
+        self.stop_btn.clicked.connect(self._stop)
         self.discard_btn = self._button(translate("LauncherWindow", "Discard…"))
         self.discard_btn.clicked.connect(self._discard)
         self.save_btn = self._button(
@@ -268,6 +293,7 @@ class LauncherWindow(QMainWindow):
         self.close_btn = self._button(translate("LauncherWindow", "Close"))
         self.close_btn.clicked.connect(self.close)
         row.addWidget(self.shutdown_btn)
+        row.addWidget(self.stop_btn)
         row.addStretch()
         for button in (self.discard_btn, self.save_btn, self.close_btn):
             row.addWidget(button)
@@ -304,11 +330,16 @@ class LauncherWindow(QMainWindow):
         self.step.setText(text)
         self.step.show()
         self.progress.setAccessibleDescription(text)
+        self._show_stop()
 
     def show_state(self, state: EngineState, error: str = "") -> None:
         """Show one state. ``error`` is shown in the window, never only logged."""
+        stop_outcome = ""
         if state is not EngineState.SAVING or self.state is not EngineState.SAVING:
-            # A new save starts without the last one's step.
+            # A new save starts without the last one's step or stop request.
+            if self.stop_requested and self.state is EngineState.SAVING:
+                stop_outcome = self._stop_outcome(state)
+            self.stop_requested = False
             self.phase = None
             self.step.clear()
             self.progress.setAccessibleDescription("")
@@ -319,7 +350,7 @@ class LauncherWindow(QMainWindow):
         finished = state in (EngineState.STAGED, EngineState.DISCARDED)
         self.title.setText(self._title(state))
         self.text.setText(self._text(state))
-        problems = [error] if error else []
+        problems = [text for text in (stop_outcome, error) if text]
         if deciding and not volume.fits:
             problems.append(
                 translate(
@@ -358,12 +389,50 @@ class LauncherWindow(QMainWindow):
         for widget in (self.cleanup, self.cleanup_help):
             widget.setVisible(choosing)
         self.shutdown_btn.setVisible(state is EngineState.RUNNING)
+        self._show_stop()
         self.save_btn.setVisible(deciding)
         self.save_btn.setEnabled(deciding and volume.fits)
         self.discard_btn.setVisible(choosing)
         self.close_btn.setVisible(finished)
         if finished:
             self._remove_temporaries()
+
+    def _show_stop(self) -> None:
+        saving = self.state is EngineState.SAVING
+        # The last step has no step after it, so a stop could no longer act.
+        last = self.phase is SavePhase.SYNCING
+        self.stop_btn.setVisible(saving)
+        self.stop_btn.setEnabled(saving and not self.stop_requested and not last)
+        if not saving:
+            text = ""
+        elif self.stop_requested:
+            text = translate(
+                "LauncherWindow",
+                "Stop requested. The step in progress finishes first.",
+            )
+        elif last:
+            text = translate(
+                "LauncherWindow", "Last step: preparing the copy can no longer be stopped."
+            )
+        else:
+            text = ""
+        self.stop_note.setText(text)
+        self.stop_note.setVisible(bool(text))
+        self.stop_btn.setAccessibleDescription(text)
+
+    @staticmethod
+    def _stop_outcome(state: EngineState) -> str:
+        if state is EngineState.DECIDING:
+            return translate(
+                "LauncherWindow",
+                "Preparing the copy was stopped. The system on the USB drive is unchanged.",
+            )
+        if state is EngineState.STAGED:
+            return translate(
+                "LauncherWindow",
+                "The copy was finished before the stop could take effect.",
+            )
+        return ""
 
     @staticmethod
     def _title(state: EngineState) -> str:
@@ -445,6 +514,16 @@ class LauncherWindow(QMainWindow):
         if self.state is EngineState.DECIDING and self.engine.volume().fits:
             self.show_state(EngineState.SAVING)
             self.engine.save()
+
+    def _stop(self) -> None:
+        if (
+            self.state is EngineState.SAVING
+            and not self.stop_requested
+            and self.phase is not SavePhase.SYNCING
+        ):
+            self.stop_requested = True
+            self._show_stop()
+            self.engine.cancel_save()
 
     def _discard(self) -> None:
         if self.state in (EngineState.DECIDING, EngineState.INTERRUPTED) and (

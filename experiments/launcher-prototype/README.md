@@ -20,3 +20,10 @@ prepared and verified, not active) and `discarded`.
 While a copy is prepared, the window also shows the step the engine reports
 (`preparing`, `copying`, `verifying`, `syncing`, the values of
 `portable.session.StagePhase` in #80). The screenshots include one sample step.
+
+"Stop preparing" asks the engine to stop before its next step
+(`StageCancelled` in #80). The window says that a stop was requested until
+the engine reports the outcome: `deciding` when it stopped, or `staged` when
+the copy finished first. During the last step (`syncing`) the button is
+disabled, because no step follows where a stop could act. The screenshots
+include a stop that was requested, the last step, and a stopped save.
