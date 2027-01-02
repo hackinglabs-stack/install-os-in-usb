@@ -20,7 +20,13 @@ import pytest
 from install_os_in_usb.core import fatimage
 from install_os_in_usb.portable.linux_disk import LinuxDisk
 from install_os_in_usb.portable.qmp import QmpClient
-from install_os_in_usb.portable.session import Interruption, Session, StagePhase, State
+from install_os_in_usb.portable.session import (
+    Interruption,
+    Session,
+    StageCancelled,
+    StagePhase,
+    State,
+)
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux" or os.getenv("INSTALL_OS_IN_USB_QEMU_TEST") != "1",
@@ -160,6 +166,17 @@ def test_discard_save_and_reboot(tmp_path: Path) -> None:
     with LinuxDisk(base, image_tool) as disk:
         session = Session(disk)
         assert b"CREATING" in _boot(tmp_path, disk, session)
+
+        def stop_after_copy(phase: StagePhase) -> None:
+            if phase is StagePhase.VERIFYING:
+                raise StageCancelled
+
+        with pytest.raises(StageCancelled):
+            session.stage_save(progress=stop_after_copy)
+        assert session.state is State.DECIDING
+        assert not list(tmp_path.glob(".pending-*.raw"))
+        assert base.read_bytes() == original
+
         phases = []
 
         def remember_phase(phase: StagePhase) -> None:

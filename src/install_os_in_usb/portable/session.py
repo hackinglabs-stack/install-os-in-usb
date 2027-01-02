@@ -46,11 +46,15 @@ class StagePhase(StrEnum):
 StageProgress = Callable[[StagePhase], None]
 
 
+class StageCancelled(Exception):
+    """A progress callback stopped staging before the reported phase began."""
+
+
 class SessionDisk(Protocol):
     """Storage kept open until the user chooses or the worker exits."""
 
     def stage(self, *, progress: StageProgress | None = None) -> Path:
-        """Return a verified, separate RAW. Leave the active base unchanged."""
+        """Return a verified, separate RAW. Remove this attempt's file on StageCancelled."""
         ...
 
     def close(self) -> None:
@@ -126,7 +130,12 @@ class Session:
         return self.state
 
     def stage_save(self, *, progress: StageProgress | None = None) -> Path:
-        """Prepare a candidate and report phases synchronously on the worker."""
+        """Prepare a separate candidate and report phases on the worker.
+
+        A progress callback may raise StageCancelled before the reported
+        operation starts. This returns the session to DECIDING for retry or
+        discard. It cannot stop an operation that is already running.
+        """
         self._require(State.DECIDING)
         self._state = State.SAVING
         try:
@@ -134,7 +143,7 @@ class Session:
                 self._disk.stage() if progress is None else self._disk.stage(progress=progress)
             )
         finally:
-            # Even a failed comparison must allow retry or explicit discard.
+            # A failed or cancelled stage leaves the decision with the caller.
             self._state = State.DECIDING
         self._state = State.STAGED
         return candidate

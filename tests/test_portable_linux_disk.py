@@ -12,6 +12,7 @@ from unittest.mock import Mock
 import pytest
 
 from install_os_in_usb.portable.linux_disk import LinuxDisk
+from install_os_in_usb.portable.session import Session, StageCancelled, StagePhase, State
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux" or not hasattr(os, "memfd_create"), reason="Linux file adapter"
@@ -164,6 +165,41 @@ def test_staging_phases_follow_disk_operations(base, run, monkeypatch):
         "syncing",
         "sync-directory",
     ]
+
+
+@pytest.mark.parametrize(
+    ("stop_before", "finished"),
+    [
+        (StagePhase.PREPARING, ["create"]),
+        (StagePhase.COPYING, ["create"]),
+        (StagePhase.VERIFYING, ["create", "convert"]),
+        (StagePhase.SYNCING, ["create", "convert", "compare"]),
+    ],
+)
+def test_cancel_before_phase_cleans_candidate_and_allows_retry(base, run, stop_before, finished):
+    neighbour = base.with_name(".pending-unrelated.raw")
+    neighbour.write_bytes(b"keep")
+
+    def cancel(phase):
+        assert session.state is State.SAVING
+        if phase is stop_before:
+            raise StageCancelled
+
+    with LinuxDisk(base, TOOL) as disk:
+        session = Session(disk)
+        session.event({"event": "SHUTDOWN", "data": {"guest": True, "reason": "guest-shutdown"}})
+        assert session.exited(0) is State.DECIDING
+        with pytest.raises(StageCancelled):
+            session.stage_save(progress=cancel)
+        assert session.state is State.DECIDING
+        assert session.interruption is None
+        assert [call.args[0][1] for call in run.call_args_list] == finished
+        assert set(base.parent.iterdir()) == {base, neighbour}
+        assert base.read_bytes() == b"a" * 512
+        assert neighbour.read_bytes() == b"keep"
+
+        assert session.stage_save().is_file()
+        assert session.state is State.STAGED
 
 
 def test_directory_sync_error_refuses_staging_and_keeps_base(base, run, monkeypatch):
