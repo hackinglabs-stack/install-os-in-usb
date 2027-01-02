@@ -3,6 +3,8 @@
 No volume, VM or root: the images are small files in a temporary folder, and
 each stopped activation runs in its own process, as a crash would end it.
 The QEMU and exFAT cases are in experiments/portable-recovery/run.sh.
+Linux only, like the prototype: it syncs directories, which Windows cannot
+open that way.
 """
 
 from __future__ import annotations
@@ -13,6 +15,10 @@ import sys
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "linux", reason="The prototype syncs directories (Linux only)"
+)
 
 SCRIPT = Path(__file__).resolve().parents[1] / "experiments" / "portable-recovery" / "activate.py"
 spec = importlib.util.spec_from_file_location("portable_recovery_activate", SCRIPT)
