@@ -51,6 +51,10 @@
         <translation>Spegni il sistema</translation>
     </message>
     <message>
+        <source>Stop preparing</source>
+        <translation>Interrompi la preparazione</translation>
+    </message>
+    <message>
         <source>Discard…</source>
         <translation>Scarta…</translation>
     </message>
@@ -85,6 +89,22 @@
     <message>
         <source>Room for a new copy: {needed} GB needed, {free} GB free</source>
         <translation>Spazio per una nuova copia: servono {needed} GB, liberi {free} GB</translation>
+    </message>
+    <message>
+        <source>Stop requested. The step in progress finishes first.</source>
+        <translation>Interruzione richiesta. Il passo in corso viene prima completato.</translation>
+    </message>
+    <message>
+        <source>Last step: preparing the copy can no longer be stopped.</source>
+        <translation>Ultimo passo: la preparazione della copia non può più essere interrotta.</translation>
+    </message>
+    <message>
+        <source>Preparing the copy was stopped. The system on the USB drive is unchanged.</source>
+        <translation>La preparazione della copia è stata interrotta. Il sistema sull&apos;unità USB è invariato.</translation>
+    </message>
+    <message>
+        <source>The copy was finished before the stop could take effect.</source>
+        <translation>La copia era già completata prima che l&apos;interruzione avesse effetto.</translation>
     </message>
     <message>
         <source>Your system is running</source>

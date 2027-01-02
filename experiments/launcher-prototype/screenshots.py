@@ -39,6 +39,8 @@ class SimulatedEngine:
 
     def discard(self) -> None: ...
 
+    def cancel_save(self) -> None: ...
+
     def remove_host_temporaries(self) -> int:
         return 0
 
@@ -67,29 +69,42 @@ def main() -> int:
         app.setPalette(palette)
     i18n.install(args.language)
     args.out.mkdir(parents=True, exist_ok=True)
+    # state, free bytes, error, sample step, then "stop" (Stop preparing
+    # clicked) or "stopped" (the engine then reported the outcome).
     samples = [
-        (EngineState.RUNNING, 40 * GB, "", ""),
-        (EngineState.DECIDING, 40 * GB, "", ""),
-        (EngineState.DECIDING, 10 * GB, "", ""),
-        (EngineState.INTERRUPTED, 40 * GB, "", ""),
-        (EngineState.SAVING, 40 * GB, "", ""),
-        (EngineState.SAVING, 40 * GB, "", "copying"),
-        (EngineState.STAGED, 40 * GB, "", ""),
-        (EngineState.DISCARDED, 40 * GB, "", ""),
+        (EngineState.RUNNING, 40 * GB, "", "", ""),
+        (EngineState.DECIDING, 40 * GB, "", "", ""),
+        (EngineState.DECIDING, 10 * GB, "", "", ""),
+        (EngineState.INTERRUPTED, 40 * GB, "", "", ""),
+        (EngineState.SAVING, 40 * GB, "", "", ""),
+        (EngineState.SAVING, 40 * GB, "", "copying", ""),
+        (EngineState.SAVING, 40 * GB, "", "copying", "stop"),
+        (EngineState.SAVING, 40 * GB, "", "syncing", ""),
+        (EngineState.DECIDING, 40 * GB, "", "copying", "stopped"),
+        (EngineState.STAGED, 40 * GB, "", "", ""),
+        (EngineState.DISCARDED, 40 * GB, "", "", ""),
     ]
-    for index, (state, free, error, phase) in enumerate(samples, 1):
+    for index, (state, free, error, phase, stop) in enumerate(samples, 1):
         window = LauncherWindow(SimulatedEngine(free))
         window.resize(args.width, 10)
-        window.show_state(state, error)
+        window.show_state(EngineState.SAVING if stop else state, error)
         if phase:
             # A sample step, as portable.session.StagePhase would report it.
             window.report_phase(phase)
             app.processEvents()
+        if stop:
+            window.stop_btn.click()
+        if stop == "stopped":
+            window.show_state(state, error)
         height = window.centralWidget().widget().sizeHint().height() + 4
         window.resize(args.width, height)
         window.show()
         app.processEvents()
-        suffix = ("-nospace" if free < 24 * GB else "") + (f"-{phase}" if phase else "")
+        suffix = (
+            ("-nospace" if free < 24 * GB else "")
+            + (f"-{phase}" if phase and not stop else "")
+            + (f"-{stop}" if stop else "")
+        )
         name = f"{args.language}-{index}-{state.value}{suffix}.png"
         window.grab().save(str(args.out / name))
         window.state = EngineState.DISCARDED

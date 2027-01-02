@@ -45,6 +45,9 @@ class SimulatedEngine:
     def discard(self) -> None:
         self.calls.append("discard")
 
+    def cancel_save(self) -> None:
+        self.calls.append("cancel")
+
     def remove_host_temporaries(self) -> int:
         self.calls.append("cleanup")
         if self.cleanup_error:
@@ -282,6 +285,118 @@ def test_steps_read_in_both_languages(window, qapp):
             assert win.step.text().split(": ", 1)[1]
     finally:
         i18n.install(i18n.DEFAULT_LANGUAGE)
+
+
+def test_stop_is_offered_only_while_preparing(window, qapp):
+    win, _ = window
+    for state in EngineState:
+        win.show_state(state)
+        assert visible(win.stop_btn) is (state is EngineState.SAVING)
+    start_saving(win, qapp)
+    assert visible(win.stop_btn) and win.stop_btn.isEnabled()
+    assert win.stop_btn.minimumHeight() >= launcher.ACTION_HEIGHT
+    assert not visible(win.stop_note)
+
+
+def test_stop_only_asks_and_says_so_until_the_engine_answers(window, qapp):
+    win, engine = window
+    start_saving(win, qapp)
+    win.report_phase("copying")
+    qapp.processEvents()
+    win.stop_btn.click()
+    win.stop_btn.click()  # A second click sends nothing more.
+    assert engine.calls == ["save", "cancel"]
+    # Still preparing: the window waits for the engine instead of assuming.
+    assert win.state is EngineState.SAVING and win.stop_requested
+    assert not win.stop_btn.isEnabled()
+    assert visible(win.stop_note) and win.stop_note.text()
+    assert win.stop_btn.accessibleDescription() == win.stop_note.text()
+    # A step the engine already started still shows, and the request stays.
+    win.report_phase("verifying")
+    qapp.processEvents()
+    assert win.phase is SavePhase.VERIFYING and win.stop_requested
+    assert not win.stop_btn.isEnabled()
+
+
+def test_a_stopped_save_returns_to_the_choice_and_says_nothing_changed(window, qapp):
+    win, engine = window
+    start_saving(win, qapp)
+    win.stop_btn.click()
+    win.report("deciding")
+    qapp.processEvents()
+    assert win.state is EngineState.DECIDING and not win.stop_requested
+    assert visible(win.notice) and win.notice.text()
+    assert visible(win.save_btn) and win.save_btn.isEnabled() and visible(win.discard_btn)
+    assert not visible(win.stop_btn) and not visible(win.stop_note)
+    # Retry: a new save starts with a fresh stop button.
+    win.save_btn.click()
+    qapp.processEvents()
+    assert engine.calls == ["save", "cancel", "save"]
+    assert win.stop_btn.isEnabled() and not visible(win.stop_note)
+    assert not win.notice.text() or not visible(win.notice)
+
+
+def test_a_cleanup_error_after_a_stop_stays_on_screen(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    win.stop_btn.click()
+    win.report("deciding", "The unfinished copy could not be removed: I/O error")
+    qapp.processEvents()
+    lines = win.notice.text().split("\n")
+    assert len(lines) == 2 and "I/O error" in lines[1]
+
+
+def test_a_stop_that_came_too_late_is_said_and_the_copy_is_not_called_active(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    win.stop_btn.click()
+    win.report("staged")
+    qapp.processEvents()
+    assert win.state is EngineState.STAGED and not win.stop_requested
+    assert visible(win.notice) and win.notice.text()
+    assert "non è ancora attiva" in win.text.text().lower()
+
+
+def test_no_stop_once_the_last_step_has_started(window, qapp):
+    win, engine = window
+    start_saving(win, qapp)
+    win.report_phase("syncing")
+    qapp.processEvents()
+    assert visible(win.stop_btn) and not win.stop_btn.isEnabled()
+    assert visible(win.stop_note) and win.stop_note.text()
+    win._stop()  # Even a direct call sends nothing.
+    assert engine.calls == ["save"]
+
+
+def test_a_successful_save_without_a_stop_adds_no_notice(window, qapp):
+    win, _ = window
+    start_saving(win, qapp)
+    win.report("staged")
+    qapp.processEvents()
+    assert not visible(win.notice)
+
+
+def test_stop_texts_read_in_both_languages(qapp):
+    texts = []
+    for language in ("it", "en"):
+        i18n.install(language)
+        try:
+            other = LauncherWindow(SimulatedEngine())
+            start_saving(other, qapp)
+            label_text = other.stop_btn.text()
+            other.stop_btn.click()
+            note = other.stop_note.text()
+            other.report("deciding")
+            qapp.processEvents()
+            texts.append((label_text, note, other.notice.text()))
+            other.state = EngineState.DISCARDED
+            other.close()
+        finally:
+            i18n.install(i18n.DEFAULT_LANGUAGE)
+    italian, english = texts
+    assert english[0] == "Stop preparing"
+    assert all(italian) and all(english)
+    assert all(a != b for a, b in zip(italian, english, strict=True))
 
 
 def test_staged_is_never_called_saved_or_active(window):
